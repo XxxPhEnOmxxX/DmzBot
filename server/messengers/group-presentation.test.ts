@@ -20,9 +20,9 @@ const make = () => createGroupPresentation({
   groups: { group: () => group as MessengerGroup, presented: (id, at) => { told.push([id, at]); group = { ...group, readsSince: at }; } },
   readsAll: () => sees, nameOf: (bot) => ({ orders: "Orders" })[bot] ?? null, language: () => "en", failed: (id) => { failed.push(id); }, now: () => 5_000,
 });
-const ended = (state: "sent" | "failed") => {
-  store.db.prepare("UPDATE outbox SET state = ?").run(state);
-  hear({ id: `o${out.length}`, conversation: "sales", purpose: "to-group", message: "presentation", state });
+const ended = (state: "sent" | "failed", of = out.length) => {
+  store.db.prepare("UPDATE outbox SET state = ? WHERE id = ?").run(state, `o${of}`);
+  hear({ id: `o${of}`, conversation: "sales", purpose: "to-group", message: out[of - 1]!.about!, state });
 };
 
 beforeEach(() => {
@@ -46,8 +46,37 @@ describe("the presentation", () => {
     group.mode = "acts";
     store.db.exec("DELETE FROM outbox");
     make().present("sales");
-    expect(out[0]!.text).not.toContain("quiet");
-    expect(out[1]!.text).toContain("quiet");
+    expect(out[0]!.text).not.toContain("write STOP");
+    expect(out[1]!.text).toContain("write STOP");
+  });
+
+  // Security: what the service takes starts only the mode it said.
+  it("starts acting only when what was taken says it acts, also where the one of following was still waiting", () => {
+    const presentation = make();
+    presentation.present("sales");
+    group.mode = "acts";
+    presentation.present("sales");
+    expect(out.map(({ text }) => text!.includes("STOP"))).toEqual([false, true]);
+    ended("sent", 1);
+    expect(told).toEqual([]);
+    ended("failed", 1);
+    expect(failed, "the one that no longer holds failing is nothing to tell").toEqual([]);
+    make().present("sales"); // the server came back meanwhile
+    expect(out).toHaveLength(2);
+    ended("sent", 2);
+    expect(told).toEqual([["sales", 5_000]]);
+  });
+
+  it("does not start following by what said it acts, and is said for the mode it is in after a restart", () => {
+    group.mode = "acts";
+    make().present("sales");
+    group.mode = "follows";
+    ended("sent", 1);
+    expect(told).toEqual([]);
+    make().present("sales");
+    expect(out[1]!.text).not.toContain("STOP");
+    ended("sent", 2);
+    expect(told).toEqual([["sales", 5_000]]);
   });
 
   it("does not start the mode when it could not be sent, which is told", () => {

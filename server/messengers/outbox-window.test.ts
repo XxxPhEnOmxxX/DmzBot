@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { MessengerPermission } from "../../shared/messengers.ts";
+import { WINDOW_HELD_DAYS, type MessengerPermission } from "../../shared/messengers.ts";
 import type { MessengerChannel, MessengerLink } from "../identity/messengers.ts";
 import { createBlocks } from "./blocks.ts";
 import { openMessengers } from "./db.ts";
@@ -29,7 +29,7 @@ function fixture({ can = PROFILES.templates as MessengerAbilities, permissions =
   const wrote = (id: string, at = Date.now()) => createWho({ store, spaceOf: () => "one", personOf: () => null }).conversationOf("c", { is: "message", id: `in${++ids}`, at, conversation: { id: `v-${id}`, kind: "direct" }, from: { id }, text: "hi", forwarded: false, mentioned: false, ownNumber: false });
   const lia = wrote("lia");
   store.db.prepare("UPDATE conversations SET owner = 'orders' WHERE id = ?").run(lia);
-  const now = { reminder: REMINDER as typeof REMINDER | null, uses: true, off: [] as string[] };
+  const now = { reminder: REMINDER as typeof REMINDER | null, uses: true, linked: true, off: [] as string[] };
   const link: MessengerLink = testLink({ id: "orders", to: { bot: "orders" }, permissions, default: true, strangers: true });
   const sent: Outgoing[] = [], answers: Sent[] = [], outcomes: Outcome[] = [];
   const connection = { send: async (message: Outgoing) => { sent.push(message); return answers.shift() ?? { is: "sent", id: `s${++ids}` }; } } as unknown as MessengerConnection;
@@ -37,7 +37,7 @@ function fixture({ can = PROFILES.templates as MessengerAbilities, permissions =
   let blocks = createBlocks(store, () => "org/one");
   const make = () => {
     blocks = createBlocks(store, () => "org/one");
-    const service = () => ({ space: "one", can }), gate = createGate({ startWaits: () => null, uses: () => now.uses, store, blocks, messengers, service, personOf: (_c, _s, ref) => (ref === store.refOf("one", "lia") ? "lia" : null), accountBefore: () => false });
+    const service = () => ({ space: "one", can }), gate = createGate({ startWaits: () => null, uses: () => now.uses, store, blocks, messengers, service, personOf: (_c, _s, ref) => (now.linked && ref === store.refOf("one", "lia") ? "lia" : null), accountBefore: () => false });
     const outbox = createOutbox({ store, gate, service, connectionOf: () => connection, signatureOf: () => "Orders", webOf: () => null, language: () => "en", log: () => {}, fileOf: () => null, reminderOf: async () => now.reminder, mayUse: async (_channel, { name }) => !now.off.includes(name) });
     outbox.onOutcome((one) => { outcomes.push(one); });
     return outbox;
@@ -70,7 +70,7 @@ describe("an answer past the time the service takes free words", () => {
     late.send("yes");
     await late.settle();
     expect(late.templates()).toEqual(["waits"]);
-    expect(late.texts()).toEqual([REMINDER.text]);
+    expect(late.texts()).toEqual([undefined]);
   });
 
   it("counts from when they wrote, not from when it got here", async () => {
@@ -89,7 +89,8 @@ describe("an answer past the time the service takes free words", () => {
     await box.settle(HOUR);
     expect(box.sent).toHaveLength(1);
     expect(box.sent[0]).toMatchObject({ template: { name: "waits", language: "pt_BR", values: {} } });
-    expect(box.texts()[0]).toBe(REMINDER.text);
+    // A template goes in place of the text (driver.ts): the official connection refuses one that comes with both.
+    expect(box.sent[0]).not.toHaveProperty("text");
     box.restart();
     await box.settle(MINUTE);
     expect(box.sent).toHaveLength(1);
@@ -104,7 +105,7 @@ describe("an answer past the time the service takes free words", () => {
     const box = fixture();
     await box.settle(DAY);
     box.send("one");
-    await box.settle(7 * DAY - 1);
+    await box.settle(WINDOW_HELD_DAYS * DAY - 1);
     expect(box.whys()).toEqual(["sent"]);
     await box.settle(1);
     expect(box.whys()).toEqual(["sent", "window"]);
@@ -141,13 +142,14 @@ describe("an answer past the time the service takes free words", () => {
     vi.setSystemTime(NOON + DAY);
     box.send("one");
     await box.settle();
-    expect(box.whys()).toEqual(["window"]);
+    // Nothing waited: it says what is missing, and not that the days went by.
+    expect(box.whys()).toEqual(["window-no-reminder"]);
     expect([box.sent.length, box.sealed()]).toEqual([0, 0]);
     const barred = fixture({ permissions: ["reply-direct"] });
     vi.setSystemTime(Date.now() + DAY);
     barred.send("one");
     await barred.settle();
-    expect(barred.whys()).toEqual(["window"]);
+    expect(barred.whys()).toEqual(["window-closed"]);
     expect(barred.sent).toHaveLength(0);
   });
 
@@ -179,7 +181,7 @@ describe("an answer past the time the service takes free words", () => {
     await box.settle(DAY);
     box.send("one");
     await box.settle();
-    expect([box.whys(), box.sent.length]).toEqual([["window"], 0]);
+    expect([box.whys(), box.sent.length]).toEqual([["window-closed"], 0]);
   });
 
   it("sends nothing of what waited to who asked for no more meanwhile", async () => {
@@ -235,7 +237,18 @@ describe("what a bot starts from a template", () => {
     box.outbox.enqueue({ conversation: box.lia, purpose: "reply", bot: "orders", person: "lia", text: "We come on Monday." }, TEMPLATE);
     await box.settle();
     expect(box.sent).toHaveLength(1);
-    expect(box.sent[0]).toMatchObject({ text: "We come on Monday.", template: TEMPLATE });
+    // The words are the service's own: the template goes alone, so nothing of ours can change them.
+    expect(box.sent[0]).toMatchObject({ template: TEMPLATE });
+    expect(box.sent[0]).not.toHaveProperty("text");
+  });
+
+  it("goes once, however many pieces its words would make", async () => {
+    const box = fixture({ can: { ...PROFILES.templates, text: { ...PROFILES.templates.text, max: 20 } } });
+    await box.settle(DAY);
+    box.outbox.enqueue({ conversation: box.lia, purpose: "reply", bot: "orders", person: "lia", text: "We come on Monday morning. Bring the keys of the building." }, TEMPLATE);
+    await box.settle();
+    await box.settle(MINUTE);
+    expect(box.sent.map(({ template }) => template)).toEqual([TEMPLATE]);
   });
 
   it("takes no more words into it", async () => {
@@ -250,5 +263,46 @@ describe("what a bot starts from a template", () => {
     box.outbox.enqueue({ conversation: box.lia, purpose: "reply", bot: "orders", person: "lia", text: "We come on Monday." }, TEMPLATE);
     await box.settle(DAY);
     expect([box.sent, box.whys()]).toEqual([[], ["template"]]);
+  });
+});
+
+/** What a turn the server woke says to who last wrote by a messenger: an answer to nothing, waiting out their quiet hours. */
+describe("an answer to nothing that waits for its hour", () => {
+  const woken = (box: ReturnType<typeof fixture>) => box.send("done", { answering: null, unprompted: true, waitsUntil: Date.now() + 8 * HOUR });
+
+  it("leaves at its hour, also after the server restarts", async () => {
+    const box = fixture();
+    woken(box);
+    await box.settle(HOUR);
+    box.restart();
+    await box.settle(HOUR);
+    expect(box.sent).toEqual([]);
+    await box.settle(6 * HOUR);
+    expect(box.texts()).toEqual([expect.stringContaining("done")]);
+  });
+
+  it("holds back no answer to what they write meanwhile", async () => {
+    const box = fixture();
+    woken(box);
+    await box.settle(HOUR);
+    box.write();
+    box.send("yes");
+    await box.settle();
+    expect(box.texts()).toEqual([expect.stringContaining("yes")]);
+    await box.settle(8 * HOUR);
+    expect(box.texts()).toEqual([expect.stringContaining("yes"), expect.stringContaining("done")]);
+  });
+
+  it.each<[string, (box: ReturnType<typeof fixture>) => void, string]>([
+    ["no longer uses the bot", (box) => { box.now.uses = false; }, "no-permission"],
+    ["unlinked the messenger", (box) => { box.now.linked = false; }, "not-linked"],
+    ["asked for no more", (box) => { box.blocks.block("c", String(box.store.db.prepare("SELECT contact FROM conversations WHERE id = ?").get(box.lia)!.contact), "asked", null); }, "asked"],
+  ])("does not reach who %s before it left", async (_what, happens, why) => {
+    const box = fixture();
+    woken(box);
+    await box.settle(HOUR);
+    happens(box);
+    await box.settle(8 * HOUR);
+    expect([box.sent, box.whys()]).toEqual([[], [why]]);
   });
 });

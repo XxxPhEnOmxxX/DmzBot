@@ -26,6 +26,8 @@ export interface PlacedNode {
   onMenu?: (node: TreeNode, button: HTMLElement) => void;
   /** Text was typed in what it opens, and not saved. */
   draft?: boolean;
+  /** A bot just changed it, or something in its closed branch: the words go inside, at the bottom (ChangeMark.tsx). */
+  changed?: boolean;
   /** The one the Tab key stops at. */
   stop: boolean;
   /** Among its siblings in the tree, drawn or not. */
@@ -34,7 +36,7 @@ export interface PlacedNode {
 }
 
 /** Where a node goes, and how large: what is inside is written at its own size and enlarged to the level's. */
-export function StudioNodeFrame({ node, box, detail, open, onToggle, stop, position, count, name, toggles = node.children.length > 0, raised = false, screen = false, beside, dim = false, selected, peek, draft = false, onMenu, children }: PlacedNode & {
+export function StudioNodeFrame({ node, box, detail, open, onToggle, stop, position, count, name, toggles = node.children.length > 0, raised = false, screen = false, beside, dim = false, selected, peek, draft = false, changed = false, onMenu, children }: PlacedNode & {
   /** The node's name in words, for the button that opens its branch. */
   name: string;
   toggles?: boolean;
@@ -52,7 +54,7 @@ export function StudioNodeFrame({ node, box, detail, open, onToggle, stop, posit
     className={cn("group/node absolute focus-visible:outline-none! motion-safe:animate-fade-in", (raised || peek) && "z-10")} style={{ left: box.x, top: box.y, width: box.width, height: box.height }}>
     {/* The ring goes in here, where it is enlarged like the rest: outside it would be too thin from afar. */}
     <div className={cn("rounded-xl motion-safe:transition-opacity group-focus-visible/node:outline-2 group-focus-visible/node:outline-offset-2 group-focus-visible/node:outline-focus", dim && "opacity-40", selected && "outline-2 outline-offset-2 outline-focus")} style={{ position: "absolute", left: 0, top: 0, width, height, transform: `scale(${enlargement(detail)})`, transformOrigin: "0 0" }}>
-      <div id={face} className="contents">{children}
+      <div id={face} data-studio-room={changed || undefined} className={cn("contents", changed && "[&>button]:pb-3.5 [&>div>button]:pb-3.5")}>{children}
         {draft && <span style={large ? undefined : node.side === "left" ? { right: "100%" } : { left: "100%" }} className={cn("pointer-events-none absolute whitespace-nowrap", large ? "-bottom-2.5 start-3" : "top-1/2 mx-2 -translate-y-1/2", "rounded-full border border-hairline bg-control px-1.5 text-ink", NODE_NOTE)}>{t("studio.draft")}</span>}
       </div>
       {beside}

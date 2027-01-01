@@ -60,6 +60,11 @@ describe("what a person is sent", () => {
     expect(setupCardsFor(body, edits("clerk"))).toBe(body);
   });
 
+  it("has the step that proposed it without what it was answered, which may name the servers asked for", () => {
+    const step = { kind: "activity", tool: { name: "mcp__agents__propose_team_setup", ok: true, output: "Left out: erp" } };
+    expect(JSON.stringify(setupCardsFor([step], () => "none"))).not.toContain("erp");
+  });
+
   it("has the step that proposed it without its input, for everyone", () => {
     const step = (name: string) => ({ kind: "activity", tool: { name, ok: true, input: '{"soul":"NEW"}' } });
     for (const name of ["mcp__agents__propose_profile", "agents.propose_team_setup", "create_bot"]) expect(setupCardsFor(step(name), edits("clerk", "lead")).tool).toEqual({ name, ok: true });

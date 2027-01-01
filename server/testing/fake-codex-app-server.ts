@@ -95,8 +95,9 @@
 //   FAKE_CODEX_ROLLOUT  rollout path thread/start and thread/resume report as `thread.path`; each happy turn appends a
 //     namespace-less function_call for retry_thread and codex's "unsupported call: retry_thread" output to it
 import { spawn } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 
 const mode = process.env.FAKE_CODEX_MODE ?? "happy";
@@ -261,6 +262,26 @@ if (process.argv[2] === "exec") {
   process.exit(0);
 }
 const calls: Array<{ method: string; params: unknown }> = [];
+
+/** thread/delete as codex-cli 0.177.4 does it: the rows and the rollout go, the words stay in the database's free space. */
+function deleteThread(threadId: string): { code: number; message: string } | null {
+  const home = process.env.CODEX_HOME!;
+  if (process.env.FAKE_CODEX_DELETE_LOG) {
+    appendFileSync(process.env.FAKE_CODEX_DELETE_LOG, `${JSON.stringify({ threadId, home, holds: readdirSync(home).sort(), env: Object.keys(process.env).sort(), args: process.argv.slice(2) })}\n`);
+  }
+  const fail = process.env.FAKE_CODEX_DELETE_FAIL_FILE;
+  if (fail && existsSync(fail)) return { code: readFileSync(fail, "utf8") === "unsupported" ? -32601 : -32000, message: "offline fixture refusal" };
+  for (const folder of ["sessions", "archived_sessions"].map((name) => join(home, name)).filter((path) => existsSync(path))) {
+    for (const file of readdirSync(folder, { recursive: true }) as string[]) if (file.includes(threadId)) unlinkSync(join(folder, file));
+  }
+  const file = join(process.env.CODEX_SQLITE_HOME ?? home, "state_5.sqlite");
+  if (!existsSync(file)) return { code: -32600, message: `no rollout found for thread id ${threadId}` };
+  const db = new DatabaseSync(file);
+  db.exec("PRAGMA secure_delete = 0");
+  const gone = db.prepare("DELETE FROM threads WHERE id = ?").run(threadId).changes;
+  db.close();
+  return gone ? null : { code: -32600, message: `no rollout found for thread id ${threadId}` };
+}
 /** A `-c` value as codex-cli reads it: JSON-compatible TOML, or an inline table of strings (`env`, `http_headers`). */
 const tomlValue = (raw: string): unknown => raw.startsWith("{")
   ? Object.fromEntries([...raw.matchAll(/("(?:[^"\\]|\\.)*")\s*=\s*("(?:[^"\\]|\\.)*")/g)].map((pair) => [JSON.parse(pair[1]!), JSON.parse(pair[2]!)]))
@@ -658,6 +679,11 @@ process.stdin.on("data", (chunk) => {
         const reply = () => out({ jsonrpc: "2.0", id: msg.id, result: { ok: true, userAgent: process.env.FAKE_CODEX_USER_AGENT ?? "codex_cli_rs/0.166.0" } });
         if (process.env.FAKE_CODEX_STARTUP_DELAY_MS) setTimeout(reply, Number(process.env.FAKE_CODEX_STARTUP_DELAY_MS));
         else reply();
+        break;
+      }
+      case "thread/delete": {
+        const refused = deleteThread(String(msg.params?.threadId));
+        out(refused ? { jsonrpc: "2.0", id: msg.id, error: refused } : { jsonrpc: "2.0", id: msg.id, result: {} });
         break;
       }
       case "thread/unarchive":

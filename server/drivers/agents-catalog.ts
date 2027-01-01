@@ -1,6 +1,7 @@
 // The agents tool catalog and which tools a turn sees: definitions only, no environment, no calls.
 import { GROUP_SETUP_TOOL } from "./agents-group-tool.ts";
 import { STUDIO_TOOL } from "./agents-studio-tool.ts";
+import { BORN_CONNECTION_IDS } from "../../shared/connections.ts";
 import { CREDENTIAL_TARGETS } from "../../shared/credential-request.ts";
 import { EMAIL_CREDENTIAL } from "../../shared/email.ts";
 import { OPTIONS_CARD_LIMITS, WATCHER_OPTIONS_CARD_BOT_ID } from "../../shared/options-card.ts";
@@ -18,7 +19,7 @@ import { CHAT_FOLDERS_TOOL_DEFINITION } from "./agents-chat-folders-tool.ts";
 import { REQUEST_CONNECTION_TOOL_DEFINITION } from "./agents-connection-tool.ts";
 import { SET_MAIN_THREAD_TOOL_DEFINITION } from "./agents-main-thread-tool.ts";
 import { WORKFLOW_TOOL_DEFINITIONS, WORKFLOW_TOOL_NAMES } from "./agents-workflow-tool.ts";
-import { WAIT_TOOL_DEFINITIONS, WAIT_TOOL_NAMES } from "./agents-wait-tools.ts"; import { MATTER_MESSENGER_TOOL_DEFINITION, MESSENGER_TOOL, MESSENGER_TOOL_DEFINITION } from "./agents-messenger-tool.ts"; import { WRITE_FIRST_TEMPLATE_DEFINITION, WRITE_FIRST_TOOL, WRITE_FIRST_TOOL_DEFINITION } from "./agents-write-first-tool.ts"; import { IN_MESSENGER_GROUP, MESSENGER_GROUP_TOOL, MESSENGER_GROUP_TOOL_DEFINITION } from "./agents-messenger-group-tool.ts"; import { CHECK_BACK_TOOL_DEFINITIONS, CHECK_BACK_TOOL_NAMES } from "./agents-check-back-tool.ts"; import { EVENT_CHANNEL_TOOL_DEFINITION } from "./agents-event-channel-tool.ts"; import { CHANNEL_EVENT_TOOL, CHANNEL_EVENT_TOOL_DEFINITION } from "./agents-channel-event-tool.ts"; import { DEMANDS_TOOL, DEMANDS_TOOL_DEFINITION } from "./agents-demands-tool.ts"; import { LINES_TOOL_DEFINITIONS, LINES_TOOL_NAMES } from "./agents-lines-tool.ts";
+import { WAIT_TOOL_DEFINITIONS, WAIT_TOOL_NAMES } from "./agents-wait-tools.ts"; import { BOTH_MESSENGER_TOOL_DEFINITION, LEFT_MESSENGER_TOOL_DEFINITION, MATTER_MESSENGER_TOOL_DEFINITION, MESSENGER_TOOL, MESSENGER_TOOL_DEFINITION } from "./agents-messenger-tool.ts"; import { WRITE_FIRST_TEMPLATE_DEFINITION, WRITE_FIRST_TOOL, WRITE_FIRST_TOOL_DEFINITION } from "./agents-write-first-tool.ts"; import { IN_MESSENGER_GROUP, MESSENGER_GROUP_TOOL, MESSENGER_GROUP_TOOL_DEFINITION } from "./agents-messenger-group-tool.ts"; import { CHECK_BACK_TOOL_DEFINITIONS, CHECK_BACK_TOOL_NAMES } from "./agents-check-back-tool.ts"; import { EVENT_CHANNEL_TOOL_DEFINITION } from "./agents-event-channel-tool.ts"; import { CHANNEL_EVENT_TOOL, CHANNEL_EVENT_TOOL_DEFINITION } from "./agents-channel-event-tool.ts"; import { DEMANDS_TOOL, DEMANDS_TOOL_DEFINITION } from "./agents-demands-tool.ts"; import { LINES_TOOL_DEFINITIONS, LINES_TOOL_NAMES } from "./agents-lines-tool.ts";
 import { IMAGE_TOOL_DEFINITIONS, IMAGE_TOOL_NAMES } from "./agents-image-tools.ts";
 import { VIDEO_TOOL_DEFINITIONS, VIDEO_TOOL_NAMES } from "./agents-video-tools.ts";
 import { SPEECH_TOOL_DEFINITIONS, SPEECH_TOOL_NAMES } from "./agents-speech-tools.ts";
@@ -28,7 +29,7 @@ import { PERSON_TOOL_DEFINITIONS, PERSON_TOOL_NAMES } from "./agents-person-tool
 import { RESEARCH_TOOL_DEFINITIONS, RESEARCH_TOOL_NAMES, X_TOOL_NAMES } from "./agents-research-tools.ts";
 import { SHARE_TOOL_DEFINITIONS } from "./agents-share-tool.ts";
 import type { CatalogProfile } from "./agents-catalog-profile.ts";
-import { advertisedSchema } from "./agents-schema.ts"; import { withoutToolsOff } from "./agents-tool-groups.ts";
+import { advertisedSchema } from "./agents-schema.ts"; import { COMPUTER_TOOLS, withoutToolsOff } from "./agents-tool-groups.ts";
 export { catalogProfileFromEnv, type CatalogProfile } from "./agents-catalog-profile.ts";
 
 export const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
@@ -155,7 +156,7 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: "tool_result_read",
-    description: "Read a missing portion of an oversized agents-tool result using the saved id and next offset from its notice. Returns at most 16,000 characters, only from this bot in this conversation. Use only when the preview is insufficient; do not load every page by default. Results expire after one hour, on app restart, or under cache pressure. This never reruns the original action.",
+    description: "Read a missing portion of an oversized agents-tool result using the saved id and next offset from its notice. Returns at most 16,000 characters, only from this bot in this conversation. Use only when the preview is insufficient; do not load every page by default. Results expire after one hour, on app restart, or under cache pressure.",
     inputSchema: {
       type: "object", additionalProperties: false,
       properties: {
@@ -167,7 +168,7 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: "list_room_targets",
-    description: "Discover actual DmzBot teammates you can reach and rooms. Works in a normal bot conversation too; no room is required. Returns bot and room IDs, roles and working folders, never other conversations' history. Use these bots, not native coding helpers with similar names, when the user asks their team to work together.",
+    description: "Discover actual DmzBot teammates you can reach and rooms. Returns bot and room IDs, roles and working folders, never other conversations' history. Use these bots, not native coding helpers with similar names, when the user asks their team to work together.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
@@ -185,13 +186,14 @@ const TOOL_DEFINITIONS = [
       consult: { type: "boolean", description: "True for a question answered from what they know, acting on nothing." },
       model_tier: { type: "string", enum: ["light", "default"], description: "consult/notice: light unless default (own model)" },
       done_when: { type: "string", maxLength: HANDOFF_DONE_WHEN_MAX, description: `Required outcome, up to ${HANDOFF_DONE_WHEN_MAX} characters.` },
+      remind_at: { type: "string", description: "Notice to a person: when to remind, ISO 8601 with offset." },
       answers: { type: "string", description: "Only to answer a teammate's question: the assignment id its note names; message is the answer." },
       files: { type: "array", items: { type: "string" }, maxItems: 5, description: "Paths as for attach_file, 100 MB together: copied into each teammate's inbox. Files a teammate attaches with attach_file come back with its result." },
     }, required: ["bot_ids", "message"] },
   },
   {
     name: "assignment_status",
-    description: "Read-only: one assignment's status, outcome and result (give its id from a coordinate_bots receipt or a list_threads row), or, with no id, everything this conversation still waits on. A result resumes you on its own, so a bot in a turn never needs this to wait: use it in a later turn when the person asks how a hand-off is going. A standing external runtime long-polls it with wait_ms instead of being resumed. It starts nothing and changes nothing.",
+    description: "Read-only: one assignment's status, outcome and result (give its id from a coordinate_bots receipt or a list_threads row), or, with no id, everything this conversation still waits on. A result resumes you on its own, so a bot in a turn never needs this to wait: use it in a later turn when the person asks how a hand-off is going. A standing external runtime long-polls it with wait_ms instead of being resumed.",
     inputSchema: { type: "object", additionalProperties: false, properties: {
       id: { type: "string", description: "The assignment id (a coordinate_bots receipt's requestId, or a delegation id from list_threads). Omit to list every outstanding assignment of this conversation." },
       wait_ms: { type: "integer", minimum: 0, description: "Only for a standing external runtime: hold the answer up to this many milliseconds (at most 240000) for the assignment to settle. Omit inside a turn." },
@@ -244,7 +246,7 @@ const TOOL_DEFINITIONS = [
   {
     name: "close_thread",
     description:
-      "Mark a thread you opened (or one of your own) as finished once you have read its result: it leaves the person's default sidebar list (still under all threads, with a note saying you closed it) and list_threads reports it as closed. Nothing is deleted — deleting stays the person's decision — and a thread that is still running cannot be closed; wait for it or leave it. In a room thread, leave thread_id out to close the one you are in once your reply ends. If a close is refused, do not retry it.",
+      "Mark a thread you opened (or one of your own) as finished once you have read its result: it leaves the person's default sidebar list (still under all threads) and list_threads reports it as closed. Nothing is deleted — deleting stays the person's decision — and a thread that is still running cannot be closed; wait for it or leave it. In a room thread, leave thread_id out to close the one you are in once your reply ends. If a close is refused, do not retry it.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -350,7 +352,7 @@ const TOOL_DEFINITIONS = [
   {
     name: "create_bot",
     description:
-      "Add a specialist beside you now; the person can undo it. instructions become its soul. Omit modelSelection for the workspace default, or use exact IDs from list_team_setup. It starts with your connected apps, at the default access level. Assign work with coordinate_bots. At most four per turn.",
+      "Add a specialist beside you now; the person can undo it. instructions become its soul. Omit modelSelection for the default, or use IDs from list_team_setup. It has the minimum plus the connections you ask for; apps need a grant. Assign work with coordinate_bots. At most four per turn.",
     inputSchema: {
       type: "object",
       properties: {
@@ -362,7 +364,7 @@ const TOOL_DEFINITIONS = [
           instanceId: { type: "string" }, model: { type: "string" },
           effort: { type: "string" }, variant: { type: "string" },
         }, required: ["instanceId", "model"] },
-        connections: { type: "array", items: { type: "string" }, description: "Born connected to, e.g. email, browser; reply names what it lacks." },
+        connections: { type: "array", items: { type: "string", enum: [...BORN_CONNECTION_IDS] }, description: "Only what the job needs. web: search and read pages; browser: operate a site; automations: schedules; setup: app settings. Reply names what it lacks." },
         model: { type: "string", description: "Bot template, e.g. new or research; not the AI model." },
         cwd: {
           type: "string",
@@ -900,7 +902,8 @@ const ROOM_REFUSED_TOOL_NAMES = new Set([...WAIT_TOOL_NAMES, ...CHECK_BACK_TOOL_
 export function availableTools(profile: CatalogProfile) {
   const tools = withoutToolsOff(catalogTools(profile), profile.toolsOff ?? []);
   // A model shown a tool it cannot use spends turns finding out: with no VPS desktop there is nothing for vm_exec to run in.
-  const placed = profile.localVm === false ? tools.filter(tool => !LOCAL_VM_TOOL_NAMES.has(tool.name)) : tools;
+  const local = profile.localVm === false ? tools.filter(tool => !LOCAL_VM_TOOL_NAMES.has(tool.name)) : tools;
+  const placed = profile.noComputer ? local.filter(tool => !COMPUTER_TOOLS.has(tool.name)) : local;
   const owned = profile.ownMcp === true ? placed : placed.map(withoutClassify);
   const offered = profile.coordinator && !profile.deferred ? owned.filter((tool) => !COORDINATOR_UNDEFERRED_OMITS.has(tool.name)) : owned;
   const watched = profile.appEvents === false ? offered.map(withoutAppEvents) : offered;
@@ -936,12 +939,13 @@ function catalogTools(profile: CatalogProfile) {
   const BOT_SCOPED_TOOLS = TOOL_DEFINITIONS.filter((tool) =>
     (profile.botId === WATCHER_OPTIONS_CARD_BOT_ID || !WATCHER_TOOL_NAMES.has(tool.name)) &&
     (profile.memoryEnabled !== false || (tool.name !== "memory_update" && tool.name !== "memory_log")) &&
-    (profile.computerSelection === true || tool.name !== "select_computer") && (profile.channelEvents === true || tool.name !== CHANNEL_EVENT_TOOL) && (profile.messenger === true || tool.name !== MESSENGER_TOOL) && (profile.writeFirst === true || tool.name !== WRITE_FIRST_TOOL) && (profile.messengerGroup === true ? IN_MESSENGER_GROUP.has(tool.name) : tool.name !== MESSENGER_GROUP_TOOL) && (profile.lines === true || !(LINES_TOOL_NAMES.has(tool.name) || tool.name === DEMANDS_TOOL)) &&
+    (profile.computerSelection === true || tool.name !== "select_computer") && (profile.channelEvents === true || tool.name !== CHANNEL_EVENT_TOOL) && (profile.messenger === true || profile.messagesLeft === true || tool.name !== MESSENGER_TOOL) && (profile.writeFirst === true || tool.name !== WRITE_FIRST_TOOL) && (profile.messengerGroup === true ? IN_MESSENGER_GROUP.has(tool.name) || (profile.messengerSpeak === true && tool.name === MESSENGER_TOOL) : tool.name !== MESSENGER_GROUP_TOOL) && (profile.lines === true || !(LINES_TOOL_NAMES.has(tool.name) || tool.name === DEMANDS_TOOL)) &&
     (profile.room !== true || !ROOM_REFUSED_TOOL_NAMES.has(tool.name)) &&
     (profile.imageGeneration === true || !IMAGE_TOOL_NAMES.has(tool.name)) && (profile.videoGeneration === true || !VIDEO_TOOL_NAMES.has(tool.name)) && (profile.appHosting === true || !HOSTING_TOOL_NAMES.has(tool.name)) &&
     (profile.meetings === true || tool.name !== "reset_cloud_computer") &&
     (profile.skillBurger !== false || !WORKFLOW_TOOL_NAMES.has(tool.name)) && (profile.team === true || !PERSON_TOOL_NAMES.has(tool.name)))
-    .map((tool) => (profile.writeFirstTemplates === true && tool.name === WRITE_FIRST_TOOL ? WRITE_FIRST_TEMPLATE_DEFINITION : tool));
+    .map((tool) => (profile.writeFirstTemplates === true && tool.name === WRITE_FIRST_TOOL ? WRITE_FIRST_TEMPLATE_DEFINITION : tool))
+    .map((tool) => (profile.messagesLeft === true && tool.name === MESSENGER_TOOL ? (profile.messenger === true ? BOTH_MESSENGER_TOOL_DEFINITION : LEFT_MESSENGER_TOOL_DEFINITION) : tool));
   const AUTHORING_TOOLS = profile.skillAuthoring
     ? BOT_SCOPED_TOOLS
     : BOT_SCOPED_TOOLS.filter((tool) => !SKILL_TOOL_NAMES.has(tool.name));

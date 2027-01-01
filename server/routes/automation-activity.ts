@@ -15,6 +15,8 @@ export interface AutomationActivityRouteDeps {
   item(id: string): AutomationItem | undefined;
   /** Whether this person's Automations list shows it. */
   sees(auth: RequestAuth, id: string): boolean;
+  /** Whether this person may answer what it waits for: who sees it, and who answers for one that no list shows. */
+  answers(auth: RequestAuth, id: string): boolean;
   /** Whether this person sees it only in summary (ADR 0027). */
   summary(auth: RequestAuth, id: string): boolean;
   /** The results of their own automation that their lists do not show. */
@@ -53,7 +55,7 @@ export function createAutomationActivityRoutes(deps: AutomationActivityRouteDeps
       const pending = deps.mandates.pendings().find((one) => one.id === match[2] && one.subject.id === id);
       if (!pending) return json(res, 404, { error: "no such wait" });
       // Still the responsible's, as of now: the automation may have changed hands, or been lost, since the screen read it.
-      if (!person || !mayAnswer(pending, item, person) || !deps.sees(auth, id)) return json(res, 403, { error: "Only the person responsible for this automation answers this." });
+      if (!person || !mayAnswer(pending, item, person) || !deps.answers(auth, id)) return json(res, 403, { error: "Only the person responsible for this automation answers this." });
       const { allow } = (await readBody(req) ?? {}) as { allow?: unknown };
       if (typeof allow !== "boolean") return json(res, 400, { error: "Answer with allow: true or false." });
       return deps.mandates.answer(pending.id, allow, person) ? json(res, 200, { ok: true }) : json(res, 409, { error: "This was already answered, or waited too long." });

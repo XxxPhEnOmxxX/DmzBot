@@ -300,11 +300,11 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
       && (canonical.reply === undefined || canonical.reply === "resume" || canonical.reply === "none")
       && (canonical.model_tier === undefined || canonical.model_tier === "light" || canonical.model_tier === "default")
       && optional("consult", "boolean") && optional("in_my_folder", "boolean")
-      && optional("done_when", "string") && optional("reason", "string") && optional("title", "string") && optional("answers", "string")
+      && optional("done_when", "string") && optional("remind_at", "string") && optional("reason", "string") && optional("title", "string") && optional("answers", "string")
       && (canonical.group_id === undefined || canonical.group_id === null || typeof canonical.group_id === "string") && (canonical.files === undefined || canonical.files === null || (Array.isArray(canonical.files) && canonical.files.every((path) => typeof path === "string") && canonical.files.filter((path) => path.trim()).length <= 5));
     if (!usable) {
       return {
-        text: `coordinate_bots takes snake_case arguments: bot_ids (an array of 1-4 teammate ids) and message are required; group_id, reason, rework, title, thread ("standing", "new" or the id of a thread you opened on that teammate), reply ("resume" or "none"), consult (true or false), model_tier ("light" or "default"), in_my_folder (true or false), done_when, answers and files (an array of at most 5 file paths) are optional. Received: ${Object.keys(args).join(", ") || "none"}.`,
+        text: `coordinate_bots takes snake_case arguments: bot_ids (an array of 1-4 teammate ids) and message are required; group_id, reason, rework, title, thread ("standing", "new" or the id of a thread you opened on that teammate), reply ("resume" or "none"), consult (true or false), model_tier ("light" or "default"), in_my_folder (true or false), done_when, remind_at, answers and files (an array of at most 5 file paths) are optional. Received: ${Object.keys(args).join(", ") || "none"}.`,
         isError: true,
       };
     }
@@ -315,6 +315,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
       thread: canonical.thread, reply: canonical.reply, modelTier: canonical.model_tier,
       title: typeof canonical.title === "string" && canonical.title.trim() ? canonical.title.trim() : undefined, consult: canonical.consult, inMyFolder: canonical.in_my_folder,
       done_when: typeof canonical.done_when === "string" && canonical.done_when.trim() ? canonical.done_when.trim() : undefined,
+      remindAt: typeof canonical.remind_at === "string" && canonical.remind_at.trim() ? canonical.remind_at.trim() : undefined,
       answers: typeof canonical.answers === "string" && canonical.answers.trim() ? canonical.answers.trim() : undefined, files: Array.isArray(canonical.files) && canonical.files.some((path) => path.trim()) ? canonical.files.filter((path) => path.trim()) : undefined,
     }) });
     return apiAnswer(answer.ok, answer.status, answer.body);
@@ -505,9 +506,12 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
         ...(deleting ? { targetBotId: args.bot_id, reason: args.reason } : { plan: args }),
       }),
     });
+    const left = ((result.notReleased ?? []) as Array<{ botId: string; mcpServers?: string[] }>).map(({ botId, mcpServers }) => (mcpServers
+      ? ` Left out, not released to that bot: ${mcpServers.join(", ")} (bot ${botId}).`
+      : ` Some of the requested servers are not released to bot ${botId} and were left out. Which ones is not said here, since others read this conversation.`)).join("");
     const completed = completedProposalResult(result, deleting ? "the requested bot deletion" : "the requested team setup");
-    if (completed) return completed;
-    return { text: `One review card is visible: ${String(result.title)}. Nothing has been applied. End this turn; the decision and structured result resume you automatically once. Do not ask again, poll, or repeat this proposal.` };
+    if (completed) return { ...completed, text: `${completed.text}${left}` };
+    return { text: `One review card is visible: ${String(result.title)}. Nothing has been applied.${left} End this turn; the decision and structured result resume you automatically once. Do not ask again, poll, or repeat this proposal.` };
   }
   if (name === "create_bot") return createBot(args);
   if (member === "create_room") {

@@ -5,7 +5,7 @@ import type { RoutineRun } from "../routines.ts";
 import type { EventChannels } from "../event-channels/store.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { createAutomationActivityRoutes } from "../routes/automation-activity.ts";
-import { createAutomationMandateRoutes } from "../routes/automation-mandate.ts";
+import { createAutomationMandateRoutes, type AutomationMandateRouteDeps } from "../routes/automation-mandate.ts";
 import { conversationLanguage } from "../server-lines.ts";
 import type { Store } from "../store.ts";
 import { type AutomationAuthority, editorOf } from "./automation-authority.ts";
@@ -21,6 +21,7 @@ import { createAutomationTakeRoutes } from "../routes/automation-take.ts";
 
 export interface MandateSurfaceDeps {
   mandates: MandateHost;
+  sourceTools: AutomationMandateRouteDeps["sourceTools"];
   log: Pick<AutomationLog, "events">;
   authority: Pick<AutomationAuthority, "item" | "subjectOf" | "mustTake">;
   /** The manager's own update of one of the three, as its screen route does it. */
@@ -59,6 +60,15 @@ export function createMandateSurface(deps: MandateSurfaceDeps) {
     if (webhook) return webhookVisible(webhook, seen);
     const app = deps.apps(id);
     return Boolean(app && seen.bot(app.botId) && seen.automationShown(app as never));
+  }
+
+  /** Security: what the work of a channel trigger waits for is answered by who answers for it, who is in none of the
+   * lists above, while they still see its bot. Of the yes or no alone: it shows them nothing its runs said, and what it
+   * may do alone is changed only where the trigger is turned on. */
+  function answers(auth: RequestAuth, id: string): boolean {
+    if (sees(auth, id)) return true;
+    const one = deps.authority.subjectOf(id)?.kind === "messenger-trigger" ? item(id) : undefined;
+    return Boolean(one && one.createdBy === personOf(auth) && deps.visible(auth).bot(one.botId));
   }
 
   /** Whether this person sees it only in summary: the follow-up then tells them how many, and nothing else. */
@@ -116,8 +126,8 @@ export function createMandateSurface(deps: MandateSurfaceDeps) {
     asked,
     choice: createMandateChoice({ tool, item, get: (id) => deps.mandates.get(id), unattended: (turn) => deps.mandates.unattended(turn) !== null }),
     routes: [
-      createAutomationMandateRoutes({ item, sees, summary, personOf, nameOf: (key) => deps.nameOf(key) ?? null, mandates: deps.mandates }),
-      createAutomationActivityRoutes({ item, sees, summary, results, personOf, events: deps.log.events, mandates: deps.mandates }),
+      createAutomationMandateRoutes({ item, sees, summary, personOf, nameOf: (key) => deps.nameOf(key) ?? null, mandates: deps.mandates, sourceTools: deps.sourceTools }),
+      createAutomationActivityRoutes({ item, sees, answers, summary, results, personOf, events: deps.log.events, mandates: deps.mandates }),
       createAutomationTakeRoutes({ take }),
       createAutomationConfirmRoutes({ item, sees, personOf, confirm(id, seen, person) {
         const kind = deps.authority.subjectOf(id)?.kind;

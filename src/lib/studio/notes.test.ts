@@ -36,4 +36,16 @@ describe("where a line's note goes", () => {
   it("is nowhere when nodes cover the line and all around it", () => {
     expect(placeNotes([{ line, width: 40, height: 20 }], [{ x: -500, y: -500, width: 2000, height: 1000 }])).toEqual([null]);
   });
+
+  // The mark of the administration on a line that passes behind a node: by the end that shows, never over that node's middle.
+  it("puts one asked to stay by the line's ends beside a stretch that shows, the arrow's first", () => {
+    const behind = { x1: 460, y1: 520, c1: 745, c2: 745, x2: 1037, y2: 489 };
+    const nodes = [{ x: 80, y: 451, width: 395, height: 106 }, { x: 545, y: 462, width: 405, height: 85 }, { x: 1021, y: 451, width: 395, height: 106 }];
+    const note = { line: behind, width: 190, height: 24 };
+    expect(placeNotes([note], nodes)[0]!.x, "as before, over the middle").toBeCloseTo(748, -1);
+    const at = placeNotes([{ ...note, byEnds: true as const }], nodes)[0]!;
+    expect(at.x).toBeGreaterThan(950);
+    expect(at.y).toBeLessThan(451);
+    expect(nodes.some((box) => Math.abs(at.x - (box.x + box.width / 2)) < (box.width + 190) / 2 && Math.abs(at.y - (box.y + box.height / 2)) < (box.height + 24) / 2)).toBe(false);
+  });
 });

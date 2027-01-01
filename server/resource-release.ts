@@ -43,7 +43,11 @@ export function createResourceRelease(deps: ResourceReleaseDeps) {
   };
   const state = (resource: ResourceKey) => releaseStateOf(deps.grants.list(resource));
 
+  /** When taking it back stops the calls: an app's are checked one by one on their way out, so at once. */
+  const takesEffect = (resource: ResourceKey) => (resource.startsWith("mcp:") ? deps.cutTakesEffect(resource.slice("mcp:".length)) : "now" as const);
+
   return {
+    takesEffect,
     servers,
     companyApps,
     state,
@@ -61,8 +65,7 @@ export function createResourceRelease(deps: ResourceReleaseDeps) {
       deps.grants.setTargets(resource, targets, actor, { botName: (id) => deps.bot(id)?.name });
       const after = state(resource);
       const withdrew = !after.all && (before.all || before.bots.some((id) => !after.bots.includes(id)) || Boolean(before.groups?.some((id) => !after.groups?.includes(id))));
-      // An app's calls are checked one by one on their way out, so the withdrawal is at once.
-      return { ...after, ...(withdrew ? { takesEffect: resource.startsWith("mcp:") ? deps.cutTakesEffect(resource.slice("mcp:".length)) : "now" as const } : {}) };
+      return { ...after, ...(withdrew ? { takesEffect: takesEffect(resource) } : {}) };
     },
   };
 }

@@ -67,7 +67,7 @@ function liveCalls() {
     const { bots } = (await (await web(`${base}/api/bots`)).json()) as { bots: Array<{ id: string; busy?: boolean }> };
     return bots.find((bot) => bot.id === botId)?.busy === true;
   };
-  const spokenTurnsLogged = () => serverOutput().split("text=(spoken)").length - 1;
+  const spokenTurnsLogged = () => serverOutput().split(" (spoken) images=").length - 1;
   const startCall = async (botId: string, client: LiveCallState["client"] = "desktop") => {
     const before = live.sessions.length;
     const started = await post("/api/live/session", { botId, sdp: SDP, client });
@@ -244,7 +244,7 @@ function liveCalls() {
       expect(messages.filter((message) => message.kind === "call" && message.call?.callId === call.callId)).toHaveLength(1);
       // The pipe can deliver the summary line a moment after the HTTP answer.
       await expect.poll(serverOutput, { timeout: 5_000 }).toMatch(/\[live\] call ended bot=\S+ .*client=desktop .*end=hung-up/);
-      expect(serverOutput()).toContain("text=(spoken)");
+      expect(serverOutput()).toContain(" (spoken) images=");
       expect(serverOutput()).not.toMatch(/six times seven/i);
       expect(serverOutput()).not.toContain(LIVE_KEY);
       expect(JSON.stringify(sse.frames)).not.toContain(LIVE_KEY);

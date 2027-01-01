@@ -116,3 +116,16 @@ describe("what a run's conversation is born having read", () => {
   });
 });
 
+
+// What the skills of the owner's own MCP server are hidden by: every way a bot opens a conversation from another is followed.
+it("follows a conversation back to the outside one it was opened or asked from, and only to such a one", () => {
+  const by = (more: object) => ({ openedBy: { botId: "b", name: "B", at: 1, ...more } });
+  const tasks: Record<string, object> = {
+    contact: by({ kind: "contact" }), channel: by({ kind: "channel" }), chat: {},
+    "own-thread": by({ parentThreadId: "channel" }), delegated: by({ threadId: "contact", kind: "work" }), aside: { sideOf: "own-thread" },
+    "of-chat": by({ parentThreadId: "chat" }), "asked-from-chat": by({ threadId: "chat", kind: "consult" }),
+  };
+  const outside = (threadId: string) => outsideBorn(threadId, (id) => tasks[id]);
+  expect(["contact", "channel", "own-thread", "delegated", "aside"].filter(outside)).toEqual(["contact", "channel", "own-thread", "delegated", "aside"]);
+  expect(["chat", "of-chat", "asked-from-chat"].filter(outside)).toEqual([]);
+});

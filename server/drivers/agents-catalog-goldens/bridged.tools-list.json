@@ -2,7 +2,7 @@
   "tools": [
     {
       "name": "tool_result_read",
-      "description": "Read a missing portion of an oversized agents-tool result using the saved id and next offset from its notice. Returns at most 16,000 characters, only from this bot in this conversation. Use only when the preview is insufficient; do not load every page by default. Results expire after one hour, on app restart, or under cache pressure. This never reruns the original action.",
+      "description": "Read a missing portion of an oversized agents-tool result using the saved id and next offset from its notice. Returns at most 16,000 characters, only from this bot in this conversation. Use only when the preview is insufficient; do not load every page by default. Results expire after one hour, on app restart, or under cache pressure.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -29,7 +29,7 @@
     },
     {
       "name": "list_room_targets",
-      "description": "Discover actual DmzBot teammates you can reach and rooms. Works in a normal bot conversation too; no room is required. Returns bot and room IDs, roles and working folders, never other conversations' history. Use these bots, not native coding helpers with similar names, when the user asks their team to work together.",
+      "description": "Discover actual DmzBot teammates you can reach and rooms. Returns bot and room IDs, roles and working folders, never other conversations' history. Use these bots, not native coding helpers with similar names, when the user asks their team to work together.",
       "inputSchema": {
         "type": "object",
         "properties": {},
@@ -102,6 +102,10 @@
           "done_when": {
             "type": "string",
             "description": "Required outcome, up to 1000 characters."
+          },
+          "remind_at": {
+            "type": "string",
+            "description": "Notice to a person: when to remind, ISO 8601 with offset."
           },
           "answers": {
             "type": "string",

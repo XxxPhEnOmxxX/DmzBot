@@ -19,6 +19,8 @@ export interface HistoryReader {
   may(permission: Permission): boolean;
   /** What the screen shows them now, by node id, with its name. */
   seen: ReadonlyMap<string, string>;
+  /** The key of who the lines are said to, when it is not the reader: what two people read is compared in one language. */
+  spokenTo?: string;
   /** The groups they manage: those whose people they read. */
   manages: ReadonlySet<string>;
   /** `ended`: the link no longer is, so no screen can show it. */
@@ -26,7 +28,7 @@ export interface HistoryReader {
 }
 
 export interface HistoryDeps {
-  changes: Pick<Changes, "page">;
+  changes: Pick<Changes, "page" | "find">;
   /** Whether the node is nowhere any more. */
   gone(node: string): boolean;
   personName(id: string): string | null;
@@ -43,6 +45,8 @@ interface Told {
   words?: Record<string, string>;
   /** Whether this person, the author or not, may read this kind of change. */
   may: boolean;
+  /** This person answers for a group the operation touched, so a bot of it that is deleted keeps its place in the line. */
+  answers?: boolean;
 }
 interface Asked {
   op: StoredOperation;
@@ -61,8 +65,8 @@ const end = (value: unknown): string => {
 };
 
 /** A change of the structure: who runs the company's, or answers for a group it touched. */
-const structure = ({ reader, mine }: Asked, ...groups: unknown[]) =>
-  mine || reader.may("org.manage") || groups.some((id) => typeof id === "string" && reader.manages.has(id));
+const answersFor = ({ reader }: Asked, ...groups: unknown[]) => groups.some((id) => typeof id === "string" && reader.manages.has(id));
+const structure = (asked: Asked, ...groups: unknown[]) => asked.mine || asked.reader.may("org.manage") || answersFor(asked, ...groups);
 const ofGroup = (line: ServerLineKey): Describe => (asked) => ({ line, nodes: { group: unit(asked.op.group) }, may: structure(asked, asked.op.group) });
 /** What of a bot or a channel no role of the history reads but its author. */
 const own = (line: ServerLineKey, nodes: (op: StoredOperation) => Named = () => ({})): Describe => ({ op, mine }) => ({ line, nodes: nodes(op), may: mine });
@@ -106,14 +110,14 @@ const TABLE: Readonly<Record<string, Describe>> = {
     const from = change.undo?.find((one) => one.op === "move_bot" && one.bot === op.bot)?.group;
     return {
       line: out ? "server.studio.history.botOut" : "server.studio.history.botMoved",
-      nodes: { bot: bot(op.bot), ...(out ? {} : { group: unit(op.group) }) }, may: structure(asked, op.group, from),
+      nodes: { bot: bot(op.bot), ...(out ? {} : { group: unit(op.group) }) }, may: structure(asked, op.group, from), answers: answersFor(asked, op.group, from),
     };
   },
   set_coordinator: (asked) => {
     const none = asked.op.bot === "none";
     return {
       line: none ? "server.studio.history.coordinatorCleared" : "server.studio.history.coordinatorSet",
-      nodes: { group: unit(asked.op.group), ...(none ? {} : { bot: bot(asked.op.bot) }) }, may: structure(asked, asked.op.group),
+      nodes: { group: unit(asked.op.group), ...(none ? {} : { bot: bot(asked.op.bot) }) }, may: structure(asked, asked.op.group), answers: answersFor(asked, asked.op.group),
     };
   },
   set_group_context: ofGroup("server.studio.history.contextChanged"),
@@ -124,6 +128,8 @@ const TABLE: Readonly<Record<string, Describe>> = {
   arrange: own("server.studio.history.arranged", (op) => ({ node: text(op.node) })),
   pause: ({ op, mine }) => ({ line: op.paused ? "server.studio.history.paused" : "server.studio.history.resumed", nodes: { node: text(op.node) }, may: mine }),
   set_bot_servers: ofBot("server.studio.history.serversChanged"),
+  set_bot_server_list: ofBot("server.studio.history.serversChanged"),
+  set_bot_audience: ofBot("server.studio.history.audienceChanged"),
   set_bot_app: ofBot("server.studio.history.appsChanged"),
   set_bot_skill: ofBot("server.studio.history.skillsChanged"),
   connect_bot: ofBot("server.studio.history.connected"),
@@ -136,6 +142,7 @@ const TABLE: Readonly<Record<string, Describe>> = {
   resume_agent_link: link("server.studio.history.linkResumed"),
   end_agent_link: link("server.studio.history.linkEnded"),
   add_channel: ofChannel("server.studio.history.channelAdded"),
+  add_contact: ofChannel("server.studio.history.channelContactAdded"),
   change_channel: ofChannel("server.studio.history.channelChanged"),
   remove_channel: ofChannel("server.studio.history.channelRemoved"),
   link_bot: ofChannel("server.studio.history.channelBotLinked"),
@@ -174,7 +181,9 @@ export function createHistory({ changes, gone, personName, say }: HistoryDeps) {
   function rowOf(reader: HistoryReader, change: Change): { row: StudioHistoryRow; nodes: ReadonlySet<string> } | null {
     const words = say(reader), mine = change.by === reader.id;
     const lines: string[] = [], nodes = new Set<string>();
-    let whole = true;
+    // `orphan`: a line names what is gone in a way that undoing it could only refuse: a deleted bot, or an archived group
+    // a release would be given back to.
+    let whole = true, orphan = false;
     for (const op of change.operations) {
       const told = Object.hasOwn(TABLE, op.op) ? TABLE[op.op]!({ op, change, reader, mine }) : null;
       const params: Record<string, string> = { ...told?.words };
@@ -182,7 +191,7 @@ export function createHistory({ changes, gone, personName, say }: HistoryDeps) {
       for (const [slot, node] of Object.entries(told?.nodes ?? {})) {
         const name = reader.seen.get(node);
         if (name !== undefined) params[slot] = node.startsWith("unit:") ? `"${name}"` : name;
-        else if (gone(node) && (mine || reader.may("org.manage"))) {
+        else if (gone(node) && (mine || reader.may("org.manage") || (node.startsWith("bot:") && told?.answers === true))) {
           params[slot] = words(node.startsWith("unit:") ? "server.studio.history.goneGroup" : node.startsWith("bot:") ? "server.studio.history.goneBot" : "server.studio.history.goneOther");
         } else readable = false;
       }
@@ -191,6 +200,7 @@ export function createHistory({ changes, gone, personName, say }: HistoryDeps) {
         whole = false;
         continue;
       }
+      orphan ||= Object.values(told.nodes ?? {}).some((node) => (node.startsWith("bot:") || op.op === "withdraw_resource") && !reader.seen.has(node) && gone(node));
       lines.push(words(told.line, params));
       for (const node of Object.values(told.nodes ?? {})) nodes.add(node);
     }
@@ -206,15 +216,22 @@ export function createHistory({ changes, gone, personName, say }: HistoryDeps) {
         id: change.id, at: change.at, by: named(change.by), via: change.via, ...(through === undefined ? {} : { bot: through }), lines,
         ...(first === undefined ? {} : { node: first }),
         // What is undone is all of it: one who can't read a part is not offered the whole.
-        undoable: whole && change.undo !== null && change.touched.length > 0 && change.undoneAt === null,
+        undoable: whole && !orphan && change.undo !== null && change.touched.length > 0 && change.undoneAt === null,
         ...(change.undoneAt === null ? {} : { undone: { at: change.undoneAt, by: change.undoneBy === null ? null : named(change.undoneBy) } }),
       },
     };
   }
 
   return {
-    /** Newest first. `before`: the `next` of the page before it. `node`: only what names it. */
-    read(reader: HistoryReader, { node, before }: { node?: string; before?: string } = {}): StudioHistory {
+    /** Newest first. `before`: the `next` of the page before it. `node`: only what names it. `ids`: those changes alone,
+     * in the order given, however old. */
+    read(reader: HistoryReader, { node, before, ids }: { node?: string; before?: string; ids?: readonly string[] } = {}): StudioHistory {
+      if (ids) {
+        return { rows: ids.flatMap((id) => {
+          const change = changes.find(id), found = change && rowOf(reader, change);
+          return found ? [found.row] : [];
+        }) };
+      }
       if (node !== undefined && !reader.seen.has(node)) return { rows: [] };
       const rows: StudioHistoryRow[] = [];
       for (let from = before, batch = changes.page(from, BATCH); batch.length; from = batch.at(-1)!.id, batch = changes.page(from, BATCH)) {

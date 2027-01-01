@@ -74,7 +74,7 @@ const NOBODY: ReadonlySet<string> = new Set([CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY
 const known = (person: string | null): person is string => person !== null && PERSON.test(person) && !NOBODY.has(person);
 
 export function createDemandsHost({ on, conversationLost, lines, store, actors, subjectOf, standIn, writing, active, runFor, workDone, wakes, followUps, quietUntil, raises, authority: gate }: DemandsHostDeps) {
-  let life: DemandLifecycle | undefined, clock: DemandClock | undefined, runs: RuntimeStore | undefined, turn: ReturnType<typeof createDemandWakes> | undefined, heard: (() => void) | undefined, giveOut: ((demand: Demand) => Promise<void>) | undefined;
+  let contactName: ((lineId: string) => string | null) | undefined, life: DemandLifecycle | undefined, clock: DemandClock | undefined, runs: RuntimeStore | undefined, turn: ReturnType<typeof createDemandWakes> | undefined, heard: (() => void) | undefined, giveOut: ((demand: Demand) => Promise<void>) | undefined;
   const authority: DemandAuthority | undefined = on && gate ? createDemandAuthority({
     life: () => life, rootOf: (run) => runs?.get(run)?.rootId, sourceOf: (line) => lines.registry()?.line(line)?.source || null,
     automation: gate.automation, woken: gate.woken, may: (demand) => turn?.may(demand) === true, mandates: gate.mandates,
@@ -166,6 +166,7 @@ export function createDemandsHost({ on, conversationLost, lines, store, actors, 
     wordsWritten: (threadId: string): void => { life?.wordsWritten(threadId); },
     goalEnded: (threadId: string, runId: string, status: Exclude<GroupGoalRunStatus, "working">): void => { life?.goalEnded(threadId, runId, status); },
     sessionPassed: (threadId: string, by: DemandActor): void => { life?.sessionPassed(threadId, by); },
+    contactName: (lineId: string): string | null => contactName?.(lineId) ?? null,
     sessionCancelled: (threadId: string, person: string | null): void => { life?.sessionCancelled(threadId, person); },
     /** For the boards (demand-board-host.ts). Undefined with the single line off. */
     life: (): DemandLifecycle | undefined => life,
@@ -200,6 +201,23 @@ export function createDemandsHost({ on, conversationLost, lines, store, actors, 
     ofTurn: (threadId: string): string[] => life?.demandsOfTurn(threadId) ?? [],
     /** The same as it ends, when none of it runs any more. */
     ofEndedTurn: (threadId: string): string[] => life?.demandsAt(threadId, Date.now()).map(({ id }) => id) ?? [],
+    /** What a turn the server woke owes someone outside, for what it says there (messenger-own-start.ts). */
+    own: {
+      askedToStop: (threadId: string, ends: boolean): void => { life?.askedToStop(threadId, ends); },
+      namedBy(name: (lineId: string) => string | null): void { contactName = name; },
+      woke: (threadId: string): boolean => life?.lastBegun(threadId)?.woke === true,
+      began: (threadId: string): number | null => life?.lastBegun(threadId)?.at ?? null,
+      at: (threadId: string): Demand[] => life?.demandsAt(threadId, Date.now()) ?? [],
+      line: (threadId: string): string | null => lines.registry()?.lineOfThread(threadId)?.id ?? null,
+      /** With nobody to say yes, it stops and says so on the board. */
+      kept(all: readonly Demand[]): void {
+        for (const demand of all) {
+          const person = demand.person ?? (demand.owner === null ? null : gate?.answersFor(demand.owner, demand.unit) ?? null);
+          if (person === null) life?.halt(demand, "access");
+          else life?.askedYes([demand.id], person);
+        }
+      },
+    },
   };
 }
 

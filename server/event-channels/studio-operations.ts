@@ -134,7 +134,9 @@ export function eventChannelFamily({ channels, views, changes, mandates, botName
         return { ...refill(slot, to, [say("server.eventChannels.change.slotBack", { channel: name })], { op: operation.op, channel: channel.id, slot }), ...(paused && !using ? { notices: [say("server.eventChannels.change.staysPaused", { channel: name })] } : {}) };
       }
       case "turn_event_channel": {
-        const { to } = operation, given = to === "on" ? operation.mandate : undefined, theirs = channel.author === person;
+        const { to } = operation, said = to === "on" ? operation.mandate : undefined, theirs = channel.author === person;
+        // A mandate that does not say whom it writes to outside keeps what the screen gave; `null` takes everything.
+        const had = theirs && said ? mandates.get(channel.id)?.writeOutside : undefined, given = had && !said!.writeOutside ? { ...said!, writeOutside: had } : said;
         if (channel.state === to && given === undefined) return nothing;
         if (to === "paused" && channel.state === "draft") throw refusal(400, "draft", "server.eventChannels.refused.draft");
         if (to === "on" && given === undefined && (!theirs || !mandates.get(channel.id))) throw refusal(409, "mandate", "server.eventChannels.refused.mandate");

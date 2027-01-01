@@ -4,7 +4,8 @@ import { useEffect, useId, useState, type CSSProperties } from "react";
 import type { RunRow, RunView } from "../../../shared/skill-burger/run-view";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { addBurgerPath, undoBurgerEdit } from "@/lib/skill-burger";
+import { addBurgerPath, undoBurgerEdit, type NotRun } from "@/lib/skill-burger";
+import { NotRunNote } from "./NotRunNote";
 import { BurgerPill, PILL_ACTION, pillMarks, Sheen, WithCount } from "./BurgerPill";
 import { computerText } from "./computer-line";
 import { RowExtra, RunHistory } from "./RunExtras";
@@ -79,7 +80,7 @@ function Row({ row }: { row: RunRow }) {
   );
 }
 
-type Offer = { state: "idle" } | { state: "adding" } | { state: "added"; undo: string } | { state: "undone" } | { state: "error"; message: string };
+type Offer = { state: "idle" } | { state: "adding" } | { state: "added"; undo: string; notRun?: NotRun } | { state: "undone" } | { state: "error"; message: string };
 
 /** The burger card while a saved Skill Burger runs: its steps cook and stack as the run goes, and a case nobody saved steps
  * for ends with a quiet one-tap offer to keep what the bot did. */
@@ -111,8 +112,8 @@ export function RunBurger({ view, summary, botId, threadId, busy, onDismiss, edi
     if (!missing || offer.state === "adding") return;
     setOffer({ state: "adding" });
     try {
-      const { undo } = await addBurgerPath({ name: view.name, runBotId: botId, threadId, run: view.run, decide: missing.decide, case: missing.case });
-      setOffer({ state: "added", undo });
+      const { undo, notRun } = await addBurgerPath({ name: view.name, runBotId: botId, threadId, run: view.run, decide: missing.decide, case: missing.case });
+      setOffer({ state: "added", undo, ...(notRun ? { notRun } : {}) });
     } catch (cause) {
       fail(cause);
     }
@@ -166,6 +167,7 @@ export function RunBurger({ view, summary, botId, threadId, busy, onDismiss, edi
         </ol>
         {view.name && !live && <div className="mt-[3px]"><RunHistory name={view.name} botId={botId} threadId={threadId} refreshKey={`${view.run}:${failed}:${busy}`} /></div>}
 
+      {offer.state === "added" && <NotRunNote notRun={offer.notRun} />}
       {(offer.state === "added" || offer.state === "undone") && (
         <div className="burger-bun burger-bun-bottom flex min-h-10 items-center rounded-b-[18px] rounded-t-[8px] bg-raised shadow-sm">
           {offer.state === "added" ? (

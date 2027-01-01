@@ -8,7 +8,7 @@ import type { MessengerDb } from "./db.ts";
 import type { MessengerAbilities } from "./driver.ts";
 import type { Standing } from "./group-intake.ts";
 import { INITIATIVE, type GroupPace } from "./group-pace.ts";
-import { PRESENTATION } from "./group-presentation.ts";
+import { isPresentation, presentationOf } from "./group-presentation.ts";
 import { ruleOf } from "./start-rule.ts";
 import type { StartLimits, StartWait } from "./starts.ts";
 
@@ -28,6 +28,8 @@ export interface Leaving { conversation: string; purpose: Purpose; /** None: the
   written?: number;
   /** A person at the keyboard wrote it (host/messenger-operator.ts). */
   byPerson?: true;
+  /** A reply nobody there wrote for, to who last wrote there (host/messenger-notify.ts). */
+  unprompted?: true;
   /** The message it is of the web, or what the server's own is (outbox.ts). */
   message?: string;
 }
@@ -105,9 +107,9 @@ export function createGate({ store: { db }, blocks, messengers, service, personO
 
       const inside = direct ? null : letIn(conversation);
       if (inside && !(bot === undefined ? inside.length : inside.includes(bot))) return no("no-permission");
-      // What says that the bot reads all of a group no longer holds once it answers only who calls.
-      const stands = inside && leaving.message === PRESENTATION ? groups?.standing(conversation) : null;
-      if (stands?.is === "active" && stands.mode === "called") return no("no-permission");
+      // What the bot says of how it takes part in a group no longer holds once the mode is another.
+      const stands = inside && isPresentation(leaving.message) ? groups?.standing(conversation) : null;
+      if (stands?.is === "active" && (stands.mode === "called" || leaving.message !== presentationOf(stands.mode))) return no("no-permission");
 
       let link: MessengerLink | null = null;
       if (bot !== undefined) {
@@ -119,7 +121,7 @@ export function createGate({ store: { db }, blocks, messengers, service, personO
         // What started with nobody knows whom behind does not leave.
         if (direct && !answers(purpose) && purpose !== "reminder" && !(leaving.way && ruleOf(link).ways.includes(leaving.way))) return no("no-permission");
         // It may have waited a night.
-        if ((purpose === "notify-user" || purpose === "reminder") && person !== undefined && !uses(person, bot)) return no("no-permission");
+        if ((purpose === "notify-user" || purpose === "reminder" || leaving.unprompted) && person !== undefined && !uses(person, bot)) return no("no-permission");
         if (direct && answers(purpose) && person === undefined && !link.strangers && !matter?.(conversation, bot)) return no("no-permission");
       } else if (purpose !== "notice") return no("no-link");
       // The phone may have changed hands since this was written.

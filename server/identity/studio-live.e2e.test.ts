@@ -1,7 +1,9 @@
 // The `studio` frame on the real server in server mode (2026-12-27-85): every write that changes the structure's reading
 // tells the open screens to read again, and nothing else of it; a script's stream hears nothing, and a bot at work is
 // no change.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -92,6 +94,35 @@ describe("the frame of the reading", () => {
       { channel: { name: "Orders" } }, ...flow.nodes.map(({ needs: _needs, ...add }) => ({ add })), ...flow.links.map((link) => ({ link })), ...["north-team", "south-team"].map((slot) => ({ slot, to: { bots: [bot] } })),
     ] }));
     await heard(() => ok("PUT", `/api/event-channels/${channel.id}`, { revision: channel.revision, edits: [{ channel: { name: "Later orders" } }] }));
+  }, 120_000);
+
+  it("follows the switches of a skill from this computer: off, on, out of one bot, out of all", async () => {
+    // As the welcome flow left one: a copy in DmzBot's data folder, whose source folder no longer holds it.
+    const dataDir = dirname(server.dumpPath), root = join(dataDir, ".codex", "skills");
+    const skillMd = "---\nname: tide-table\ndescription: How to read a tide table.\n---\n\nRead it.\n";
+    mkdirSync(root, { recursive: true });
+    const entry = { description: "How to read a tide table.", source: "codex", root, origin: join(root, "tide-table"), label: "~/.codex/tide-table",
+      sha256: createHash("sha256").update(skillMd).digest("hex"), warnings: [] };
+    execFileSync(process.execPath, ["--input-type=module", "-e",
+      `const { storeImportedSkills } = await import(${JSON.stringify(new URL("../imported-skills.ts", import.meta.url).href)});
+       storeImportedSkills(${JSON.stringify([{ name: "tide-table", skillMd, files: [], entry }])});`],
+    { env: { ...process.env, DMZ_DATA_DIR: dataDir } });
+    const path = `/api/bots/${bot}/skills/tide-table`;
+    expect((await ok("GET", `/api/bots/${bot}/skills`)).skills).toContainEqual(expect.objectContaining({ name: "tide-table", origin: "imported" }));
+    await heard(() => ok("PATCH", path, { enabled: false }));
+    await heard(() => ok("PATCH", path, { enabled: true }));
+    await heard(() => ok("DELETE", `${path}?scope=bot`));
+    await heard(() => ok("DELETE", `/api/bots/${other}/skills/tide-table?scope=all-bots`));
+  }, 120_000);
+
+  it("follows the switch of a skill the engine loads by itself", async () => {
+    const folder = join(dirname(server.dumpPath), ".claude", "skills", "knot-guide");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "SKILL.md"), "---\nname: knot-guide\ndescription: How to tie a knot.\n---\n\nTie it.\n");
+    await ok("PATCH", "/api/config", { features: { skillsLibrary: true, claudeUserSkills: true } });
+    expect((await ok("GET", `/api/bots/${bot}/skills`)).skills).toContainEqual(expect.objectContaining({ name: "knot-guide", origin: "native" }));
+    await heard(() => ok("PATCH", `/api/bots/${bot}/skills/knot-guide`, { enabled: false }));
+    await heard(() => ok("PATCH", `/api/bots/${bot}/skills/knot-guide`, { enabled: true }));
   }, 120_000);
 
   it("is not sent for a bot that starts and ends its work", async () => {

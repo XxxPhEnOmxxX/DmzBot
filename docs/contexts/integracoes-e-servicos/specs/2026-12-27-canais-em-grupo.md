@@ -1,6 +1,6 @@
 # Spec — Canais C4: grupos (2026-12-27-96)
 
-**Aprovada em 2026-12-28 pelo Chefe, com as emendas pedidas.** G1 e G3 a G14 foram aceitas pelo Chefe como recomendadas, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). U1 a U4 aceitas pelo usuário em 2026-12-28 ([respostas do usuário](../../../changes/decisions/2026-12-28-respostas-dos-canais.md)). [Plano](../plans/2026-12-27-canais-em-grupo.md) proposto; sem código.
+**Aprovada em 2026-12-28 pelo Chefe, com as emendas pedidas.** G1 e G3 a G14 foram aceitas pelo Chefe como recomendadas, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). U1 a U4 aceitas pelo usuário em 2026-12-28 ([respostas do usuário](../../../changes/decisions/2026-12-28-respostas-dos-canais.md)). [Plano](../plans/2026-12-27-canais-em-grupo.md) aprovado em 2026-12-28. O que o código entrega e o que falta está no [relatório](../../../../.superpowers/sdd/2026-12-27-96-grupos/report.md).
 
 Mudança [2026-12-27-96](../../../changes/registro/2026-12-27-96.md). ADRs: [0034](../../../architecture/decisions/0034-linha-por-chave-e-operador-do-bot.md) (linha e público), [0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) (canais), [0022](../../../architecture/decisions/0022-conteudo-de-fora.md) (conteúdo de fora) e [0021](../../../architecture/decisions/0021-mandato-das-automacoes.md) (mandato). Base: as specs da [84](2026-12-27-nucleo-do-modulo-de-canais.md), da [94, Telegram](2026-12-27-canal-do-telegram.md) e da [95, WhatsApp](2026-12-27-canal-do-whatsapp-por-qr-code.md). Decisões citadas pelo número são do [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (Q, L, N e I).
 
@@ -189,7 +189,7 @@ O bot não manda botões nem listas de opções a um grupo: a pergunta dele ali 
 
 O nome do bot escrito solto não chama: “a Ana falou com o Dmz ontem” não é um pedido. Edição não chama de novo. Mensagem encaminhada que contém a menção também não: quem a escreveu não estava falando com o bot.
 
-**Subir de modo.** De Chamado para Acompanha ou Atua, o bot se apresenta antes de ler. **Descer** vale na hora, e o que já foi guardado segue o prazo.
+**Subir de modo.** De Chamado para Acompanha ou Atua, e de Acompanha para Atua, o bot se apresenta antes de ler: sai o texto do modo novo, e leitura e iniciativa recomeçam quando o serviço o aceita. Só o aceite do texto do modo atual libera. **Descer** vale na hora, e o que já foi guardado segue o prazo.
 
 **Telegram sem ver tudo.** Acompanha e Atua exigem que o bot veja tudo. Quando não vê, a tela diz “ainda não lê tudo” e mostra os dois caminhos: torná-lo administrador do grupo, ou desligar o modo de privacidade no BotFather e adicioná-lo de novo. Até lá funciona como Chamado, sem apresentação. A conexão não muda a configuração do bot sozinha, como a 94 já decidiu.
 
@@ -228,6 +228,10 @@ A resposta a uma pessoa vinculada pode repetir o que outro membro disse, e fica.
 As anotações da linha ficam: decisões, pendências e fatos do trabalho, sem copiar conversa. **As cópias de segurança não são reescritas:** o texto apagado aqui ainda existe nelas até girarem, hoje em cerca de cinco semanas. A tela diz isso.
 
 **Apagada ou editada por quem escreveu.** Edição troca o texto que ainda não foi lido; depois disso, entra como correção. Exclusão retira o texto da fila e da linha, quando o serviço avisa. O Telegram não avisa.
+
+**Emenda de 2026-12-30 (aprovada pelo usuário em 2026-12-31: "Todas recomendações", decisão 96.1, opção a).** Depois de lida, “retira da linha” quer dizer: o bloco daquela mensagem, e a citação dela em outra, saem da linha com uma marca, e o bot volta a ler a linha já cortada em vez de retomar a sessão. **O limite:** o que o bot já respondeu ou anotou a partir dela não é retirado (as respostas seguem a regra do prazo; as anotações ficam até o grupo ser apagado); o histórico do motor fica por até 30 dias, e os registros técnicos do servidor (o diário da sessão e o diário do banco) guardam o texto apagado até o mesmo prazo. Os anexos que só o bloco apagado citava são removidos na passagem seguinte do prazo (de hora em hora).
+
+**Emenda de 2026-12-31 (decisão do usuário, 96.8).** O nome de quem é de fora e não escreve há 30 dias é apagado; a linha do membro fica, com o número dele no grupo. Linha antiga sem a marca de vinculado conta como de fora.
 
 ### 4. De quem é a linha
 
@@ -325,7 +329,7 @@ Servidor caído no meio: a mensagem gravada volta ao lote; a que o serviço aind
 | mencionar todos, ou membros que ninguém citou | **Sim.** A saída não cria menção |
 | escrever em conversa direta a um membro porque ele está no grupo | **Sim.** A saída do grupo só vai ao grupo |
 | a mesma mensagem em vários grupos | **Em parte.** O ritmo a torna lenta; o código não compara textos |
-| insistir depois de pedirem silêncio | **Sim** (G11) |
+| insistir depois de pedirem silêncio | **Sim** (G11): chamar o bot e escrever PARAR pausa a iniciativa sem depender do modelo; outras formas de pedir são entendidas pelo modelo |
 | entrar em grupo por link de convite | **Sim.** Não há essa operação |
 
 **Limites do serviço.** O 429 do Telegram é `later`, como hoje. Resposta longa é dividida no menor número de partes; acima de três, vai como arquivo, para não ocupar a conversa.
@@ -346,6 +350,8 @@ Servidor caído no meio: a mensagem gravada volta ao lote; a que o serviço aind
 | suspenso pelo serviço, ou só administradores escrevem | continua ativo; nada sai, e a tela mostra o motivo |
 | o canal cai | nada muda no grupo; mensagens perdidas pelo serviço não são recuperadas |
 | canal removido ou bot apagado | como em toda linha, pelas regras da 84 e da 82 |
+
+**Emenda de 2026-12-31 (saída com o canal desligado: decisão do usuário; autorizar durante a saída: decisão do Chefe por delegação).** Tirar, recusar ou apagar com o canal desligado anota a saída, que é cumprida quando o canal volta, e a tela diz que o bot ainda está no grupo. Autorizar de novo antes de a saída ser pedida ao serviço a cancela. Se o pedido já foi enviado, o bot sai, o grupo fica **fora** e a linha dele diz por quê.
 
 **Volta.** Posto de novo no grupo, fica **pendente**, com o modo anterior como sugestão. Quem está lá pode ter mudado, e uma remoção foi um “não” de alguém. Ativado, usa a mesma linha e se apresenta de novo.
 

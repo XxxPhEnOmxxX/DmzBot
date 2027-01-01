@@ -194,6 +194,15 @@ describe("the looks", () => {
 });
 
 describe("the lines", () => {
+  it("say which are of the administration, on the note and in the sentence", () => {
+    view.links[0]!.administration = true;
+    try {
+      show("links");
+      expect([...container.querySelectorAll("[data-studio-link-note]")].map((note) => note.textContent)).toEqual(["2From the administration"]);
+      expect(container.querySelector("[data-studio-links] li")!.textContent).toBe("Conciliador to Amostras: Active. From the administration");
+    } finally { delete view.links[0]!.administration; }
+  });
+
   it("are all there in the look of links, each state with a word and a stroke of its own", () => {
     show("links");
     expect(lines()).toEqual(["active", "paused"]);

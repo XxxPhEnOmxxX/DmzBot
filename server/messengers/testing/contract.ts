@@ -119,7 +119,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
     });
 
     const context = (stop: AbortController): DriverContext => ({
-      channel: rig.channel, address: (value) => { address = value; }, account(id) { accounts.push(id); return { read: () => null, write: () => {} }; },
+      channel: rig.channel, address: (value) => { address = value; }, accountName: () => {}, account(id) { accounts.push(id); return { read: () => null, write: () => {} }; },
       secrets: { read: (key) => secrets.get(key) ?? null, write: (key, value) => { secrets.set(key, Buffer.from(value)); }, clear: () => secrets.clear() },
       session,
       cursor: { read: () => point, write: (value) => { point = value; } },
@@ -264,6 +264,17 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       await (await ready()).close();
       expect(await (await open()).send(answer({ reply: false, text: "news" }))).toMatchObject({ is: "sent" });
       expect(rig.arrived()).toEqual(["news"]);
+    });
+
+    it("gives the address of a phone with nothing asked of the service, and never where it finds people", async () => {
+      const connection = await open();
+      if (!connection.byPhone) return;
+      expect(connection.find).toBeUndefined();
+      const one = connection.byPhone("+15550100");
+      expect(one).toEqual({ id: expect.any(String), conversation: expect.any(String) });
+      expect(connection.byPhone("+15550100")).toEqual(one);
+      expect(connection.byPhone("+15550199").id).not.toBe(one.id);
+      expect([rig.arrived(), stored], "nothing is written, and nothing is told").toEqual([[], []]);
     });
 
     it("finds by their phone who is at the service, nobody for one it does not know, and rejects when it could not ask", async () => {

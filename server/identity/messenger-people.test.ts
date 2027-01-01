@@ -553,7 +553,8 @@ it("every link is recorded and told by e-mail, and no code, token, id, phone or 
     ]);
     expect(mail.sent.filter(({ kind }) => kind === "messenger-linked").map(({ to }) => to)).toEqual(["lia@acme.test", "bo@acme.test"]);
     const kept = dump(db) + lines.join("\n");
-    for (const secret of [token, LIA.id, "98765", "Lia Souza", EVE.id]) expect(kept.includes(secret), secret).toBe(false);
+    // The whole national number: a piece of it, as "98765", turns up inside the clock's milliseconds.
+    for (const secret of [token, LIA.id, LIA.phone!.slice(3), "Lia Souza", EVE.id]) expect(kept.includes(secret), secret).toBe(false);
     expect(db.prepare("SELECT count(*) AS n FROM messenger_codes WHERE code_ref = ?").get(code)!.n).toBe(0);
   } finally { vi.restoreAllMocks(); }
 });

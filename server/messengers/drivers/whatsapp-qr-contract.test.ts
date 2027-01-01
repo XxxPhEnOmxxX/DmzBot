@@ -32,6 +32,7 @@ messengerContract("WhatsApp by a paired phone", async (): Promise<ContractRig> =
     driver: { ...driver, open(context) { if (!context.session.read(["creds/main"]).size) context.session.commit({ write: [{ name: "creds/main", value: creds }] }); return driver.open(context); } },
     channel: { id: "c", kind: driver.kind, settings: {} }, ids: { conversation, sender: lidOf },
     write: ({ sender, text }) => write(sender, text),
+    knows: (phone, sender) => fake.tells(phone.replace(/\D/g, ""), sender),
     sound(how) {
       if (how === "unclear") return false;
       write(lidOf("of-c1"), { audioMessage: { ...BY_LINK, ptt: how !== "file", ...(how === "forwarded" ? { contextInfo: { isForwarded: true, forwardingScore: 1 } } : {}) } }, { attrs: { type: "media" } });
@@ -47,6 +48,7 @@ messengerContract("WhatsApp by a paired phone", async (): Promise<ContractRig> =
       account: "DmzBot",
       put(name) { const id = gid(name); fake.group(id, [other()]); inOrder(() => fake.addAccount(id, other())); },
       takeOut(name) { const id = gid(name); inOrder(() => fake.removeMember(id, account, other())); },
+      enter(name, sender) { const id = gid(name); inOrder(() => fake.addMember(id, `${sender}@lid`, other())); },
       move: () => false,
       let(name, may) { const id = gid(name); inOrder(() => fake.announce(id, !may.writes, other())); return true; },
       write({ group: name, sender, text, calls, quoted }) {

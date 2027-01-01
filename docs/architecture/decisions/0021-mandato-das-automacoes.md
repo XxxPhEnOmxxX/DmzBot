@@ -104,6 +104,7 @@ Falta dizer, antes de ligar, o que aquele trabalho pode fazer sozinho, e onde se
 | Evento de app | quem o criou | no gatilho | o mesmo |
 | Canal de entrada | o autor do canal | no canal, um para todos os destinos | as cinco aprovações de configuração da ADR 0020 continuam e não são o mandato; ampliar o mandato se soma a elas |
 | Agente externo | a pessoa registrada junto com ele | no registro do agente | pode iniciar trabalho em nome dela; sem ela, pausa como rotina e canal. |
+| Gatilho de canal de conversa (2026-12-27-99) | quem responde por ele | no gatilho | só se liga na web, nunca por bot; assumir não herda o mandato. O de grupo (palavra, pessoa nova) roda confinado: não repassa, “comandos” não tem efeito e a marca da conexão no grupo vale junto com o mandato. O de canal que caiu repassa e leva a origem |
 
 1. Trabalho repassado entre bots carrega o mandato da origem e nunca cresce (ADR 0012, item 1.4; a exceção do modo de ligação está no item 7.7). O trabalho repassado carrega a identidade da automação de origem, e vale o mandato dela como está agora (reduzir vale na ação seguinte; só o responsável amplia, com confirmação); se a origem não for conhecida, vale o vazio.
 2. Espera e retorno marcados por um turno de automação levam o mandato dela. Os marcados por uma pessoa ficam como hoje.

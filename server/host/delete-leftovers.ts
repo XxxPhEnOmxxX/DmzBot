@@ -3,7 +3,8 @@
 // the memory layers kept beside its own folder. A conversation's own folder (task-workspaces/<bot>/<thread>) holds
 // files the bot made for the person, and stays when the conversation or the bot is deleted: only its package
 // installs, and the conversation's full tool results, go (conversation-folder-cleanup.ts). The data tables only a deleted
-// bot, room or subject could reach go too, once data/cleanup.ts is turned on.
+// bot, room or subject could reach go too, once data/cleanup.ts is turned on. The copy Codex keeps in its own databases
+// goes through codex-thread-delete.ts.
 //
 // Security: a file goes only when it is provably the deleted conversation's or bot's. An upload another conversation,
 // a picture or a routine still names stays; an engine session a remaining conversation still resumes stays. Nothing is
@@ -17,6 +18,7 @@ import { type Audience, baseBotId, isLayerId, layerAudience, subjectAudience } f
 import { createDataCleanup, type DataCleanupDeps } from "../data/cleanup.ts";
 import { audienceHome } from "../engine-homes/layout.ts";
 import { forgetBotMemoryJournal, journalFile } from "../memory-journal.ts";
+import { type CodexCommand, createCodexThreadDelete } from "./codex-thread-delete.ts";
 import { deleteBotMemoryFiles } from "../message-db.ts";
 import { engineAccountDir } from "../engine-accounts.ts";
 
@@ -64,6 +66,8 @@ export interface DeleteLeftoversDeps {
   /** Removes these stored uploads, by name (attachments.ts deleteAttachments). */
   deleteAttachments(names: readonly string[]): void;
   engineFolders(): EngineSessionFolders;
+  /** This server's Codex programs, which erase a deleted session from the databases Codex keeps of it. */
+  codexClis?(): readonly CodexCommand[];
   layers: MemoryLayerRecords;
   /** What removing the data tables needs (data/cleanup.ts). */
   data?: Pick<DataCleanupDeps, "engine" | "sheets" | "env">;
@@ -171,7 +175,8 @@ function removePiSession(roots: readonly string[], file: string): number {
 }
 
 /** The session ids a conversation's event log says its engines started. */
-function loggedSessions(dataDir: string, threadId: string): string[] {
+/** `ofCodex` gathers those the log says Codex started. */
+function loggedSessions(dataDir: string, threadId: string, ofCodex: Set<string>): string[] {
   const file = join(dataDir, "events", `${threadId}.ndjson`);
   try {
     const stats = lstatSync(file);
@@ -183,12 +188,19 @@ function loggedSessions(dataDir: string, threadId: string): string[] {
   for (const line of readFileSync(file, "utf8").split("\n")) {
     if (!line.includes('"session.started"')) continue;
     try {
-      const event = JSON.parse(line) as { type?: unknown; threadId?: unknown; sessionId?: unknown };
-      if (event.type === "session.started" && event.threadId === threadId && typeof event.sessionId === "string" && event.sessionId) found.push(event.sessionId);
+      const event = JSON.parse(line) as { type?: unknown; provider?: unknown; threadId?: unknown; sessionId?: unknown };
+      if (event.type === "session.started" && event.threadId === threadId && typeof event.sessionId === "string" && event.sessionId) {
+        found.push(event.sessionId);
+        if (event.provider === "codex") ofCodex.add(event.sessionId.toLowerCase());
+      }
     } catch { /* a line cut short by a crash names nothing */ }
   }
   return found;
 }
+
+const isLink = (path: string) => {
+  try { return lstatSync(path).isSymbolicLink(); } catch { return false; }
+};
 
 const cursorsOf = (cursors: Cursors): string[] => Object.values(cursors ?? {}).filter((cursor): cursor is string => typeof cursor === "string" && cursor !== "");
 
@@ -263,6 +275,10 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
     },
   });
   void tables?.resume();
+  const ofCodex = new Set<string>();
+  /** The built-in Codex engine's own cursor says whose it is even where the log is gone. */
+  const noteCodexCursor = (cursors: Cursors) => { const cursor = cursors?.codex; if (typeof cursor === "string") ofCodex.add(cursor.toLowerCase()); };
+  const codex = createCodexThreadDelete({ dataDir, commands: () => deps.codexClis?.() ?? [], warn });
 
   const attempt = (what: string, run: () => void): boolean => {
     try {
@@ -279,6 +295,8 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
     const found = nothingNoted();
     for (const match of JSON.stringify(deps.store.messagesFor(threadId)).matchAll(ATTACHMENT)) found.attachments.add(match[1]!);
     for (const bot of deps.store.bots) {
+      if (bot.threadId === threadId) noteCodexCursor(bot.resumeCursors);
+      for (const task of bot.tasks ?? []) if (task.threadId === threadId) noteCodexCursor(task.resumeCursors);
       if (bot.threadId === threadId) for (const cursor of cursorsOf(bot.resumeCursors)) found.sessions.add(cursor);
       for (const task of bot.tasks ?? []) if (task.threadId === threadId) for (const cursor of cursorsOf(task.resumeCursors)) found.sessions.add(cursor);
       for (const task of bot.tasks ?? []) if (task.threadId === threadId && task.cwd) found.folders.add(task.cwd);
@@ -287,7 +305,7 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
       if (group.threadId === threadId && group.pinnedCwd) found.folders.add(group.pinnedCwd);
       for (const task of group.tasks ?? []) if (task.threadId === threadId && task.pinnedCwd) found.folders.add(task.pinnedCwd);
     }
-    for (const session of loggedSessions(dataDir, threadId)) found.sessions.add(session);
+    for (const session of loggedSessions(dataDir, threadId, ofCodex)) found.sessions.add(session);
     noted.delete(threadId);
     noted.set(threadId, found);
     if (noted.size > MAX_NOTED) noted.delete(noted.keys().next().value!);
@@ -339,21 +357,24 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
     });
   }
 
-  /** `forgotten`: conversations that stay, whose own cursors do not keep a session. */
-  function removeSessions(sessions: ReadonlySet<string>, forgotten: ReadonlySet<string> = new Set()): boolean {
+  /** `sessions`: each with its conversation. `forgotten`: conversations that stay, whose own cursors do not keep one. */
+  function removeSessions(sessions: ReadonlyMap<string, string>, forgotten: ReadonlySet<string> = new Set()): boolean {
     let all = true;
     if (!sessions.size) return all;
     const resumed = new Set(deps.store.bots.flatMap((bot) => [...(forgotten.has(bot.threadId ?? "") ? [] : cursorsOf(bot.resumeCursors)),
       ...(bot.tasks ?? []).filter((task) => !forgotten.has(task.threadId)).flatMap((task) => cursorsOf(task.resumeCursors))]));
-    const ended = [...sessions].filter((session) => !resumed.has(session));
+    const ended = [...sessions.keys()].filter((session) => !resumed.has(session));
     const ids = new Set(ended.filter((session) => WHOLE_SESSION_ID.test(session)).map((session) => session.toLowerCase()));
     const files = ended.filter((session) => isAbsolute(session));
     if (!ids.size && !files.length) return all;
     const folders = deps.engineFolders();
     const reached = (roots: readonly string[]) => roots.filter((root) => !relative(dataDir, resolve(root)).startsWith("..") ? plainlyUnder(dataDir, root) && realFolder(root) : true);
     if (ids.size) {
+      // Before their rollouts go, which are one of the two things that say which home holds them.
+      if (deps.codexClis) attempt("codex databases", () => codex.remove(new Map(ended.map((session) => [session.toLowerCase(), sessions.get(session)!] as const).filter(([session]) => ids.has(session))), reached(folders.codex), ofCodex));
       for (const root of reached(folders.claude)) all = attempt(`engine sessions in ${root}`, () => void removeClaudeSessions(root, ids)) && all;
-      for (const root of reached(folders.codex)) all = attempt(`engine sessions in ${root}`, () => void removeCodexSessions(root, ids)) && all;
+      // Security: nothing is removed through a Codex home that is a link; codex-thread-delete.ts says it instead.
+      for (const root of reached(folders.codex).filter((one) => !isLink(one))) all = attempt(`engine sessions in ${root}`, () => void removeCodexSessions(root, ids)) && all;
     }
     for (const file of files) all = attempt(`the engine session ${file}`, () => void removePiSession(reached(folders.pi), file)) && all;
     return all;
@@ -363,12 +384,15 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
    * records and what a turn left in their folders. Their rows are the caller's to cut. False when an engine's file would
    * not go: the records stay then, which are what names it, and it is asked again. */
   function forgetSessions(going: ReadonlyArray<{ botId: string; threadId: string }>): boolean {
-    const threads = new Set(going.map(({ threadId }) => threadId).filter((threadId) => ID.test(threadId))), sessions = new Set<string>();
+    const threads = new Set(going.map(({ threadId }) => threadId).filter((threadId) => ID.test(threadId))), sessions = new Map<string, string>();
     for (const threadId of threads) {
       attempt(`engines of ${threadId}`, () => deps.closeEngines?.(threadId));
-      for (const session of loggedSessions(dataDir, threadId)) sessions.add(session);
+      for (const session of loggedSessions(dataDir, threadId, ofCodex)) sessions.set(session, threadId);
     }
-    for (const bot of deps.store.bots) for (const task of bot.tasks ?? []) if (threads.has(task.threadId)) for (const cursor of cursorsOf(task.resumeCursors)) sessions.add(cursor);
+    for (const bot of deps.store.bots) for (const task of bot.tasks ?? []) if (threads.has(task.threadId)) {
+      noteCodexCursor(task.resumeCursors);
+      for (const cursor of cursorsOf(task.resumeCursors)) sessions.set(cursor, task.threadId);
+    }
     // The engine's files first: the records are what still names its sessions should this stop halfway.
     let all = false;
     attempt("engine sessions", () => { all = removeSessions(sessions, threads); });
@@ -392,6 +416,15 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
     for (const bot of entries(root)) removeUnder(dataDir, join(root, bot, "memory", "threads", `${threadId}.md`));
   }
 
+  /** What a channel's subject learned: its memory layers, with their notes and tables. */
+  async function removeLayers(line: string): Promise<void> {
+    const subject = subjectAudience(line);
+    for (const layer of entries(join(dataDir, "workspaces")).filter((name) => isLayerId(name) && layerAudience(name) === subject)) {
+      try { await deps.closeData?.(layer); } catch (error) { warn(`delete leftovers: the tables of ${layer} did not close: ${error instanceof Error ? error.message : String(error)}`); }
+      attempt(`the memory layer ${layer}`, () => removeMemoryLayer(dataDir, layer, deps.layers));
+    }
+  }
+
   /** What only a channel's subject has, by its line or by the conversation that has none: its memory layer, with its notes
    * and tables, and its engine home. */
   async function removeSubject(line: string): Promise<void> {
@@ -401,10 +434,7 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
       deps.keepSignIns?.(subject);
       removeUnder(dataDir, home);
     });
-    for (const layer of entries(join(dataDir, "workspaces")).filter((name) => isLayerId(name) && layerAudience(name) === subject)) {
-      try { await deps.closeData?.(layer); } catch (error) { warn(`delete leftovers: the tables of ${layer} did not close: ${error instanceof Error ? error.message : String(error)}`); }
-      attempt(`the memory layer ${layer}`, () => removeMemoryLayer(dataDir, layer, deps.layers));
-    }
+    await removeLayers(line);
   }
 
   function removeBot(botId: string): void {
@@ -432,7 +462,7 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
     goneRooms.clear();
     let uploads = Promise.resolve();
     attempt("uploads", () => { uploads = removeAttachments(new Set([...threads.values()].flatMap((found) => [...found.attachments]))); });
-    attempt("engine sessions", () => removeSessions(new Set([...threads.values()].flatMap((found) => [...found.sessions]))));
+    attempt("engine sessions", () => removeSessions(new Map([...threads].flatMap(([threadId, found]) => [...found.sessions].map((session) => [session, threadId] as const)))));
     for (const threadId of threads.keys()) attempt(`box uploads of ${threadId}`, () => removeBoxUploads(threadId));
     for (const threadId of threads.keys()) attempt(`notes of ${threadId}`, () => removeThreadNotes(threadId));
     const keys = new Set<string>();
@@ -475,5 +505,6 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
     }
   });
 
-  return { flush, forgetSessions, removeUploads: removeAttachments };
+  /** `forgetLearned`: of a line that stays, what it learned (messenger-group-expiry.ts). */
+  return { flush, forgetSessions, forgetLearned: removeLayers, removeUploads: removeAttachments, codex };
 }

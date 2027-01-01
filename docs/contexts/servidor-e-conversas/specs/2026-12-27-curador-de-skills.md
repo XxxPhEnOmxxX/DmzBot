@@ -1,6 +1,6 @@
 # Spec — Curador de skills por uso (2026-12-27-92)
 
-**Aprovada pelo Chefe em 2026-12-29,** por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), com D1 a D7 e três emendas (origem do formato gravado, chave numa arquivada e dependência da 87). U1 a U3 seguem com o usuário. Grilling: [duas rodadas, respondidas em 2026-12-29](../../../../.superpowers/sdd/2026-12-27-92-curador-de-skills/grilling.md) (P1 a P5 e P8 a P15). Registro: [2026-12-27-92](../../../changes/registro/2026-12-27-92.md). Plano: [2026-12-27-curador-de-skills](../plans/2026-12-27-curador-de-skills.md).
+**Aprovada pelo Chefe em 2026-12-29,** por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), com D1 a D7 e três emendas (origem do formato gravado, chave numa arquivada e dependência da 87). U1 a U3 foram respondidas pelo usuário em 2026-12-29 ([Do usuário](#do-usuário)). Grilling: [duas rodadas, respondidas em 2026-12-29](../../../../.superpowers/sdd/2026-12-27-92-curador-de-skills/grilling.md) (P1 a P5 e P8 a P15). Registro: [2026-12-27-92](../../../changes/registro/2026-12-27-92.md). Plano: [2026-12-27-curador-de-skills](../plans/2026-12-27-curador-de-skills.md).
 
 Fatos do código lidos na `main` em 52b30ca6fc, sem execução.
 
@@ -70,7 +70,7 @@ Entra a skill que `isLearnedSkill` reconhece (`server/skills-index.ts`) e que es
 | Proteção | Regra |
 | --- | --- |
 | Regra escrita por uma pessoa | Marca nova `rulesBy` no estado da skill: `person` quando a escrita traz `person_rules`, `bot` quando é correção do próprio bot. `person` nunca volta a ser `bot`. Skill com a marca antiga no texto e sem `rulesBy` conta como de pessoa |
-| Citada em rotina | `/nome` em qualquer ponto do texto de uma rotina **ativa** que rode com o bot |
+| Citada | `/nome` em qualquer ponto do texto de uma rotina **ativa** que rode com o bot; nas instruções do bot; num canal de entrada não pausado; num gatilho do Telegram ou WhatsApp ligado que o acorde; nas regras de todos os bots ou nas instruções do setor dele (emenda de 2026-12-31); no mural de uma sala de que participa, nunca de sala alheia (emenda de 2026-12-31) |
 | Desligada por alguém | O prazo não corre. Ao religar, a contagem recomeça |
 | Mudança esperando decisão | Skill com proposta aberta não muda de estado |
 | Bot ocupado | Com turno em curso, o bot fica para a próxima passada |
@@ -108,9 +108,11 @@ Criar uma skill com o nome de uma arquivada é recusado, e a recusa diz ao bot q
 
 **A linha do prompt.** Com uma ou mais arquivadas, o bot recebe uma linha: quantas são e que `skills_list` as mostra. Ela sai também quando nenhuma outra skill está ligada. Sem arquivada, nenhum byte muda. Num turno sem `skills_list` (sala, ou criação de skills desligada), a linha não aparece. Com a criação de skills desligada no servidor, o curador não arquiva nada, porque o bot não teria como listar.
 
+**Emenda de 2026-12-31.** O mesmo vale por bot: o que não tem a conexão de escrever skills, ou tem `skills_list` fora da seleção de ferramentas, não tem nada parado nem arquivado. Cada passada recomeça a contagem das skills dele, que assim corre de quando ele puder listar. O que já estava arquivado continua.
+
 ### 6. A passada diária
 
-Rotina interna do servidor, determinística e sem modelo. A primeira passada é uma hora depois da partida; depois, uma por dia UTC. Bot ocupado ou que falhou é tentado de novo na hora seguinte. Repetir a passada não muda nada. O livro de uso é lido uma vez para todos os bots. Se ele não pode ser lido, ninguém muda de estado.
+Rotina interna do servidor, determinística e sem modelo. A primeira passada é uma hora depois da partida; depois, uma por dia UTC. Bot ocupado ou que falhou é tentado de novo na hora seguinte. Repetir a passada não muda o estado de nenhuma skill; no bot que não lista as arquivadas, só recomeça a contagem (§5). O livro de uso é lido uma vez para todos os bots. Se ele não pode ser lido, ninguém muda de estado. Se o texto do setor do bot (ou o geral, do bot sem setor) não pode ser lido, o bot não muda de estado naquela passada e é visto de novo na hora seguinte (emenda de 2026-12-31).
 
 ### 7. Onde aparece (P5, P13)
 
@@ -181,9 +183,9 @@ Aceitas em 2026-12-29.
 
 ## Do usuário
 
-Pontos que as respostas não cobrem. O padrão vale até a resposta e não bloqueia a execução.
+Pontos que o grilling não cobria. **Respondidas em 2026-12-29.** **Citação:** “Prossiga com as recomendações das decisões pendentes” (aplicada pelo Chefe a estas três; pode ser desfeita). Vale a recomendação de cada linha, que é também o padrão com que foram executadas. A U1 foi depois ampliada pelas emendas de 2026-12-31 (§4).
 
-| Nº | Pergunta | Recomendação | Padrão até a resposta |
+| Nº | Pergunta | Recomendação (vale) | Padrão enquanto pendente |
 | --- | --- | --- | --- |
 | U1 | A rotina que cita `/nome` protege a skill. A citação nas instruções do bot e nas de um canal de entrada também deve proteger? | Sim: são o mesmo caso, trabalho sem ninguém olhando | Protege |
 | U2 | Skill que alguém desligou deve envelhecer e ser arquivada? | Não: desligada já não pesa no prompt, e arquivar esconderia uma escolha da pessoa | Não envelhece |

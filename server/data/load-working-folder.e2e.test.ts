@@ -5,6 +5,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../../scripts/control-dmz.ts";
 import type { DataPage, DataSheet } from "../../shared/data-surface.ts";
 import { fixtureFetch } from "../testing/fixture-fetch.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const key = "data-working-folder-fixture";
 let fixture: Awaited<ReturnType<typeof launchVerificationServer>>;
@@ -47,7 +48,7 @@ async function task(botId: string, title: string, amount: number) {
 }
 
 it.each(["report.csv", "./incoming", "incoming/*.csv"])("loads %s from the calling conversation's working folder", async (source) => {
-  const { bot } = await api<{ bot: { id: string } }>("POST", "/api/bots", { name: `Data ${source}` });
+  const { bot } = await api<{ bot: { id: string } }>("POST", "/api/bots", withOnly({ name: `Data ${source}` }, "data"));
   const first = await task(bot.id, `north-${bot.id}`, 5);
   const second = await task(bot.id, `south-${bot.id}`, 9);
   for (const [caller, table, amount] of [[first, "north", 5], [second, "south", 9]] as const) {
@@ -61,7 +62,7 @@ it.each(["report.csv", "./incoming", "incoming/*.csv"])("loads %s from the calli
 });
 
 it("refuses an absolute source outside the calling conversation's folder", async () => {
-  const { bot } = await api<{ bot: { id: string } }>("POST", "/api/bots", { name: "Absolute Data source" });
+  const { bot } = await api<{ bot: { id: string } }>("POST", "/api/bots", withOnly({ name: "Absolute Data source" }, "data"));
   const caller = await task(bot.id, `caller-${bot.id}`, 1);
   const outside = join(fixture.info.dataDir, "absolute-report.csv");
   writeFileSync(outside, "item,amount\nabsolute,42\n");

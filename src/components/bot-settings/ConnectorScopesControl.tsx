@@ -4,7 +4,11 @@ import { Switch } from "../SettingsPrimitives";
 import { AppAccounts, AppLevel } from "./AppLimits";
 import { withAppOff, withAppOn, type ConnectorScope, type ConnectorScopes } from "../../../shared/connector-scopes";
 import { companyAccounts, type ConnectorAccount } from "@/lib/connector-status";
-import { accountsGone, accountsGoneText, appBefore } from "@/lib/bot-app-access";
+import { accountsGone } from "../../../shared/connector-scopes";
+import { accountsGoneText, appBefore } from "@/lib/bot-app-access";
+
+/** With no account read, nothing is said of those it is limited to. */
+const known = <T,>(accounts: readonly T[]) => (accounts.length ? accounts : null);
 
 export function ConnectorScopesControl({ name, connectedSlugs, hidden = [], labels = {}, accounts = {}, eachPersons = [], scopes, onChange }: {
   /** the bot's name */
@@ -53,7 +57,7 @@ export function ConnectorScopesControl({ name, connectedSlugs, hidden = [], labe
         <AppLevel app={slug} value={scopes?.apps[slug] ?? null} onChange={(level) => setScope(slug, level)} />
         {scopes?.apps[slug] && ((accounts[slug]?.length ?? 0) > 1 || scopes.accounts?.[slug]) && <fieldset className="flex w-full flex-wrap items-center gap-x-3 gap-y-1">
           <AppAccounts accounts={accounts[slug] ?? []} allowed={allowedIds(slug)} onChange={(id, on) => setAccount(slug, id, on)} />
-          {accountsGone({ connectorScopes: scopes }, slug, companyAccounts({ connected: true, accounts: accounts[slug] })) && <p className="w-full text-[12px] text-ink-secondary">{t(accountsGoneText({ connectorScopes: scopes }, slug), { name })}</p>}
+          {accountsGone({ connectorScopes: scopes }, slug, known(companyAccounts({ connected: true, accounts: accounts[slug] }))) && <p className="w-full text-[12px] text-ink-secondary">{t(accountsGoneText({ connectorScopes: scopes }, slug), { name })}</p>}
         </fieldset>}
       </div>)}
     </div>}

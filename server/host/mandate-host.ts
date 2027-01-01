@@ -34,6 +34,7 @@ export interface MandateHostDeps {
   routine(id: string): Pick<Routine, "access"> | undefined;
   standing?: MandateDeps["standing"];
   peersOf?: MandateDeps["peersOf"];
+  takesTemplates?: MandateDeps["takesTemplates"];
   externalAgentOf?: MandateDeps["externalAgentOf"];
   denials: Pick<AgentDenialsHost, "log" | "refused" | "waiting" | "peerRefused">;
   /** Told of each refusal, so the turn's result says the step did not run (waiting-on-person.ts). */
@@ -51,6 +52,7 @@ export function createMandateHost(deps: MandateHostDeps) {
     log: deps.denials.log,
     standing: deps.standing,
     peersOf: deps.peersOf,
+    takesTemplates: deps.takesTemplates,
     externalAgentOf: deps.externalAgentOf,
     botName: (id) => deps.store.bot(id)?.name,
     authority: deps.authority,

@@ -8,6 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 
+import type { FlowDocument } from "../../shared/event-channel.ts";
+import type { Mandate } from "../../shared/mandate.ts";
 import type { MessengerView } from "../../shared/messengers.ts";
 import type { LineView } from "../../shared/work-lines.ts";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
@@ -92,6 +94,11 @@ const WAIT = { timeout: 60_000, interval: 150 };
     await until(press("Link", inNode), 10_000);
     await expect.poll(async () => (await channelNow()).links.length, WAIT).toBe(2);
     await shot("1-channel");
+    await until(press("Started by bots", inNode), 30_000);
+    await until(`(${dialog})?.textContent.includes("No bot has started a conversation on this channel.")`, 30_000);
+    await shot("1-started-by-bots");
+    await until(`(() => { const one = (${dialog})?.querySelector('button[aria-label="Close"]'); one?.click(); return Boolean(one); })()`, 10_000);
+    await until(`!(${dialog})`, 10_000);
 
     appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: "lia", kind: "direct" }, from: { id: "lia", name: "Lia" }, text: "plum price?" } })}\n`);
     await vi.waitFor(() => { expect(sent(), server!.output().slice(-2_000)).toHaveLength(1); }, WAIT);
@@ -126,6 +133,30 @@ const WAIT = { timeout: 60_000, interval: 150 };
     await until(press("Give back", pane), 30_000);
     await until(`Boolean(${pane}) && !${field}`, 30_000);
     await expect.poll(async () => (await lines()).find(({ id }) => id === line)!.taken, WAIT).toBeNull();
+
+    // An entry channel may be let write first to people outside, from the line of its mandate (2026-12-27-97).
+    const flow = JSON.parse(readFileSync(new URL("../../server/testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
+    const edits = [{ channel: { name: "Orders" } }, ...flow.nodes.map((node) => ({ add: node })), ...flow.links.map((link) => ({ link })), { slot: "north-team", to: { bots: [desk] } }, { slot: "south-team", to: { bots: [desk] } }];
+    const entry = ((await api("POST", "/api/event-channels", { edits })).channel as { id: string }).id;
+    await open(1440, 900);
+    await until(STUDIO_SHOWN, 300_000);
+    await until(`(() => { const one = document.querySelector('[aria-label="Automations"]'); one?.click(); return Boolean(one); })()`, 30_000);
+    const top = `[...document.querySelectorAll("[role=dialog]")].at(-1)`;
+    const labelled = (words: string) => `[...(${top})?.querySelectorAll("label") ?? []].find((label) => label.textContent.startsWith(${JSON.stringify(words)}))`;
+    const type = (words: string, value: string) => `(() => { const label = ${labelled(words)}, field = label && (label.querySelector("input") ?? document.getElementById(label.htmlFor)); if (!field) return false; Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value").set.call(field, ${JSON.stringify(value)}); field.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`;
+    await until(`(() => { const one = document.querySelector('[data-event-channel="${entry}"] button'); one?.click(); return Boolean(one); })()`, 30_000);
+    await until(press("Change", `document.querySelector("[data-mandate]")`), 30_000);
+    await until(`(() => { const one = ${labelled("Let this automation write first")}?.querySelector("input"); one?.click(); return Boolean(one); })()`, 30_000);
+    await until(type("Who it writes to", "Customers with a visit tomorrow"), 10_000);
+    await until(type("Why they expect the message", "They booked the visit."), 10_000);
+    await until(type("Event field with the phone number", "phone"), 10_000);
+    await until(type("People a day", "20"), 10_000);
+    await until(`(() => { const one = ${labelled("People a day")}; one?.scrollIntoView({ block: "end" }); return Boolean(one); })()`, 10_000);
+    await shot("7-mandate");
+    await until(press("Confirm", top), 10_000);
+    await expect.poll(async () => ((await api("GET", `/api/automations/${entry}/mandate`)).mandate as Mandate | null)?.writeOutside, WAIT)
+      .toEqual({ to: "Customers with a visit tomorrow", reason: "They booked the visit.", source: { kind: "event", field: "phone" }, perDay: 20 });
+    await until(`document.querySelector("[data-mandate]")?.textContent.includes("write first to people outside")`, 30_000);
   } catch (error) {
     if (page) {
       const file = join(process.env.DMZ_STUDIO_SHOTS ?? tmpdir(), "studio-channels-failure.png");

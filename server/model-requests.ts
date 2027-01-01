@@ -5,6 +5,7 @@ import { newId } from "./contracts.ts";
 import { UNDO_STALE, type DirectApply, type DirectApplyCheck } from "./direct-apply.ts";
 import { redactSecretsInText } from "./redact.ts";
 import type { BotRecord } from "./store.ts";
+import { noteCard } from "./studio/card-marks.ts";
 
 const MAX_REASON = 500;
 const STALE = "This bot's default model changed after this card was prepared. Ask the bot to review it and propose again.";
@@ -237,7 +238,9 @@ export class ModelRequestService {
   private recordAutoApplied(threadId: string, messageId: string): void {
     try {
       const card = this.store.messagesFor(threadId).find((candidate) => candidate.id === messageId)?.card;
-      if (card?.modelRequest) this.store.patchMessage(threadId, messageId, { card: { ...card, autoApplied: true } });
+      if (!card?.modelRequest) return;
+      this.store.patchMessage(threadId, messageId, { card: { ...card, autoApplied: true } });
+      noteCard({ threadId, requestId: card.requestId!, botIds: [card.modelRequest.targetBotId], undoable: true });
     } catch {
     }
   }

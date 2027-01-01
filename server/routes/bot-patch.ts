@@ -67,6 +67,13 @@ function appsWithoutAccounts(before: ConnectorScopes | undefined, next: Connecto
     && app !== EMAIL_SLUG && !personal.has(canonicalToolkitSlug(app)));
 }
 
+/** A bot's first limit by app, completed with the apps each person connects for themself, which whoever only edits the bot
+ * is not told of: without them the limit would take them away. What was turned off, or the tool list leaves out, stays out. */
+function withPersonApps(scopes: ConnectorScopes, tools: BotRecord["connectorTools"], personApps: readonly string[]): ConnectorScopes {
+  const added = personApps.filter((app) => !Object.hasOwn(scopes.apps, app) && !Object.hasOwn(scopes.off ?? {}, app) && (!tools || Object.hasOwn(tools, app)));
+  return { ...scopes, apps: { ...Object.fromEntries(added.map((app) => [app, "write" as const])), ...scopes.apps } };
+}
+
 export interface BotPatchRouteDeps {
   store: Store;
   cfg: AppConfig;
@@ -350,9 +357,10 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
           patch.connectorScopes = scopes;
         }
       }
+      // null: no rule of its own, so sends follow the approval level again (who may say `allow` may say this: same field).
       if (body.outbound !== undefined) {
-        const policy = normalizeOutboundPolicy(body.outbound);
-        if (!policy) return json(res, 400, { error: "outbound must be { policy: ask | allow }" });
+        const policy = body.outbound === null ? undefined : normalizeOutboundPolicy(body.outbound);
+        if (policy === null) return json(res, 400, { error: "outbound must be { policy: ask | allow }, or null" });
         patch.outbound = policy;
       }
       if (body.composio !== undefined) {
@@ -425,6 +433,11 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
           if (semantic) return json(res, 400, { error: semantic });
           patch.connectorTools = parsed.grants;
         }
+      }
+      if (body.keepPersonApps !== undefined && body.keepPersonApps !== true) return json(res, 400, userError("serverError.identity.invalid"));
+      if (body.keepPersonApps === true && patch.connectorScopes && !existingBot?.connectorScopes) {
+        const tools = body.connectorTools === undefined ? existingBot?.connectorTools : patch.connectorTools;
+        patch.connectorScopes = withPersonApps(patch.connectorScopes as ConnectorScopes, tools as BotRecord["connectorTools"], deps.personApps?.() ?? []);
       }
       if (body.parkDirectMessages !== undefined) {
         if (typeof body.parkDirectMessages !== "boolean") return json(res, 400, { error: "parkDirectMessages must be true or false" });

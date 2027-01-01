@@ -4,6 +4,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../../scripts/control-dmz.ts";
 import type { DataPage } from "../../shared/data-surface.ts";
 import { fixtureFetch } from "../testing/fixture-fetch.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const key = "data-temporary-tables-fixture";
 let fixture: Awaited<ReturnType<typeof launchVerificationServer>>;
@@ -29,7 +30,7 @@ beforeAll(async () => {
 afterAll(async () => { await fixture?.close(); });
 
 async function caller() {
-  const { bot } = await api("POST", "/api/bots", { name: `Temporary Data ${++next}` });
+  const { bot } = await api("POST", "/api/bots", withOnly({ name: `Temporary Data ${++next}` }, "data"));
   const { token } = await api("POST", "/api/testing/internal-capability", { botId: bot.id, threadId: bot.threadId, kind: "data" }, { "x-dmzbot-test-capability": key });
   return {
     botId: bot.id as string,

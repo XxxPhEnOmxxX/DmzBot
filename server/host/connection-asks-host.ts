@@ -12,7 +12,7 @@ import type { PeopleDirectory } from "../identity/people-directory.ts";
 import type { ResourceGrants } from "../identity/resource-grants.ts";
 import { cameByMessenger } from "../messenger-lines.ts";
 import { personKeyOf } from "../person-key.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { may as holds, type RequestAuth } from "../request-auth.ts";
 import { createResourceRelease, type ResourceReleaseDeps } from "../resource-release.ts";
 import { createConnectionAskRoutes } from "../routes/connection-asks.ts";
 import { PASS, type RouteHandler } from "../routes/pass.ts";
@@ -24,13 +24,16 @@ import { capabilitiesOff } from "../tool-groups.ts";
 import { audienceOf } from "../unit-audience.ts";
 import { unitName, unitPeople } from "../unit-access.ts";
 import { unitLine } from "../unit-grants.ts";
+import { createBotConnections } from "./bot-connections.ts";
 import { createConnectFirst } from "./connect-first.ts";
 import { createConnectionAsks, mayConnectItem, type AskingTurn, type ConnectionAsksDeps } from "./connection-asks.ts";
-import { audienceLine, createConnectionNotice, type ConnectionNoticeDeps } from "./connection-notice.ts";
+import { createAccountGoneNotices, type AccountGoneDeps } from "./account-gone-notices.ts";
+import { mayManageBot } from "./bot-manages.ts";
+import { audienceLine, createConnectionNotice } from "./connection-notice.ts";
 import type { StudioHost } from "./studio-host.ts";
 
 export interface ConnectionAsksHostDeps extends Pick<ConnectionAsksDeps, "from" | "outside" | "readOutside" | "language" | "threadLanguage"> {
-  store: Pick<Store, "bot" | "bots" | "appendMessage" | "activePath" | "profileOff">;
+  store: Pick<Store, "bot" | "bots" | "appendMessage" | "activePath" | "profileOff" | "onChange">;
   requests: ConnectionRequests;
   studio: Pick<StudioHost, "operations" | "viewer" | "viewerOf">;
   identity: { org: Pick<Org, "read">; people: Pick<PeopleDirectory, "byKey" | "everyone" | "permissionsOf" | "managersOfBots"> };
@@ -38,13 +41,16 @@ export interface ConnectionAsksHostDeps extends Pick<ConnectionAsksDeps, "from" 
   /** The accounts behind each of the company's apps. */
   accounts(): Promise<Record<string, readonly { alias?: string; email?: string }[]>>;
   approval(bot: BotRecord): ApprovalMode;
+  engineOf(instanceId: string | undefined): string | undefined;
   publicUrl(): string | null;
-  inbox: ConnectionNoticeDeps["inbox"];
+  inbox: AccountGoneDeps["inbox"];
+  /** The company's connected accounts at each complete read of them. */
+  companyApps(listener: (services: Record<string, { accounts?: ReadonlyArray<{ id: string }> }>) => void): void;
   /** A row of the admin activity log. */
   record(auth: RequestAuth, row: { category: "bot"; action: string; target: { kind: "bot"; id: string; name: string }; changed: string[] }): void;
 }
 
-export function createConnectionAsksHost({ store, requests, studio, identity, resources, accounts, approval, publicUrl, inbox, record, ...asking }: ConnectionAsksHostDeps) {
+export function createConnectionAsksHost({ store, requests, studio, identity, resources, accounts, approval, publicUrl, inbox, record, engineOf, companyApps, ...asking }: ConnectionAsksHostDeps) {
   const release = createResourceRelease(resources), profileOff = store.profileOff ?? (() => []), { people } = identity;
   const keyOf = (entry: string) => (isPersonKey(entry) ? entry : people.everyone().find((one) => one.email.toLowerCase() === entry.toLowerCase())?.key ?? entry);
   const ownerOf = (bot: BotRecord) => { const owner = botOwner(bot); return owner ? keyOf(owner) : null; };
@@ -52,12 +58,22 @@ export function createConnectionAsksHost({ store, requests, studio, identity, re
     const viewer = studio.viewerOf(person);
     return viewer !== null && mayConnectItem({ profileOff, responds: respondsForBot }, viewer, bot, item);
   };
-  const notice = createConnectionNotice({
-    bot: (id) => store.bot(id), inbox, ownerOf, may, language: asking.language,
-    responsiblesOf(bot) {
-      const structure = identity.org.read();
-      return unitLine(structure.units, bot.unitId).flatMap((id) => [...(structure.people.get(id) ?? [])].flatMap(([person, role]) => (role === "responsible" ? [personKeyOf(person)] : [])));
+  const responsiblesOf = (bot: BotRecord) => {
+    const structure = identity.org.read();
+    return unitLine(structure.units, bot.unitId).flatMap((id) => [...(structure.people.get(id) ?? [])].flatMap(([person, role]) => (role === "responsible" ? [personKeyOf(person)] : [])));
+  };
+  const accountNotices = createAccountGoneNotices({
+    bots: () => store.bots, inbox, ownerOf, responsiblesOf, managers: () => people.managersOfBots(), personApps: () => resources.personApps(), language: asking.language,
+    // Who may save the bot's apps (routes/bot-patch.ts): who manages it, or who may edit it.
+    may(person, bot) {
+      const viewer = studio.viewerOf(person);
+      return viewer !== null && viewer.visible.bot(bot.id) && (holds(viewer.auth, "bots.manage") || mayManageBot(viewer.auth, bot.id) || viewer.visible.level(bot.id) === "edit");
     },
+  });
+  companyApps(accountNotices.read);
+  store.onChange((change) => { if (change.type === "bot" || change.type === "bot.deleted") accountNotices.changed(); });
+  const notice = createConnectionNotice({
+    bot: (id) => store.bot(id), inbox, ownerOf, may, language: asking.language, responsiblesOf,
     holdersOf: (item) => (isConnectionId(item) ? people.managersOfBots() : people.everyone().filter(({ key }) => people.permissionsOf(key)?.has("connectors.manage")).map(({ key }) => key)),
   });
   /** Never of a person's own bot: what they do with it is not an admin's to read. */
@@ -94,6 +110,11 @@ export function createConnectionAsksHost({ store, requests, studio, identity, re
     notify: notice.tell, denied: recorded("bot.connect-denied"), refused: recorded("bot.connect-refused"),
   });
 
+  const connections = createBotConnections({
+    bot: (id) => store.bot(id), requests, profileOff, responds: respondsForBot, engineOf, language: asking.language,
+    may: (viewer, bot, item) => mayConnectItem({ profileOff, responds: respondsForBot }, viewer, bot, item),
+  });
+
   // A server or an app reaches a bot by its group or by everyone's too: whoever has it now waits for it no more.
   resources.grants.subscribe(() => {
     for (const bot of store.bots) {
@@ -108,7 +129,7 @@ export function createConnectionAsksHost({ store, requests, studio, identity, re
     connectFirst: createConnectFirst({ bots: () => store.bots, sees: (person, botId) => Boolean(person && studio.viewerOf(person)?.visible.bot(botId)), ask: asks.ask }),
     /** The request was answered or went with its bot. */
     closed: notice.over,
-    routes: createConnectionAskRoutes({ asks, viewer: studio.viewer, language: asking.language }),
+    routes: createConnectionAskRoutes({ asks, connections, viewer: studio.viewer, language: asking.language }),
     /** Only dispatch inside the internal capability gate. */
     internal: ({ readBody, unattended, ...turn }: Omit<AskingTurn, "unattended"> & { unattended(): boolean; readBody(): Promise<unknown> }): RouteHandler => async ({ res, path, method, json }) => {
       if (method !== "POST" || path !== "/api/internal/connection-requests") return PASS;

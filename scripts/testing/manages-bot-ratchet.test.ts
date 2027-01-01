@@ -13,6 +13,7 @@ const OVER_EVERY_BOT: Record<string, string> = {
   "server/routes/bot-unit.ts": "a bot in no group, or taken out of its group, is not the responsible's to move",
   "server/host/org-setup-host.ts": "a plan moving a bot: the permission over every bot, or else the responsibility for both ends (mayMoveBot)",
   "server/host/bot-manages.ts": "the per-bot rule itself",
+  "server/host/connection-asks-host.ts": "who may save a bot's apps, asked beside mayManageBot, to tell of an account that is gone",
   "server/host/bot-floor.ts": "an owner who answers for the group too is still held by what a manager closed; the responsibility is asked beside it",
   "server/host/born-host.ts": "a new bot is in no group yet: whoever manages every bot stands as its editor, and the responsibility is asked beside it",
   "server/host/may-connect.ts": "the responsibility is asked beside it, and an owner who answers for the group too is still held by what a manager closed",
@@ -34,6 +35,7 @@ const OVER_EVERY_BOT: Record<string, string> = {
   "server/host/run-owner.ts": "taking over another person's run is about their conversation, not the bot's settings",
   "server/host/event-channel-readiness.ts": "who answers for a channel of a group: its responsible, or whoever manages every bot",
   "server/host/event-channel-view.ts": "entry channels are the team's, not one bot's",
+  "server/host/studio-host.ts": "not asked of who acts: whether the person being taken off a bot still changes every bot by their role",
   "server/host/stream-authority.ts": "live streams follow the session's permissions (F7)",
 };
 

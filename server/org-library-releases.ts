@@ -6,6 +6,7 @@
 // the new hash. A part the person edited is kept as they left it, and its stamp is left alone, so it stays theirs.
 // A limit the author added is the exception: it is added to what the person chose.
 // Security: an update never raises approval, switches a routine on, or adds a connection or its values.
+import { connectionsOf } from "../shared/connections.ts";
 import type { PackageAgent, PackageDocument } from "../shared/package-format.ts";
 import type { OrgInstall, OrgLibraryDeps, OrgLibraryEntry } from "./org-library.ts";
 import {
@@ -161,6 +162,10 @@ class InstallUpdate {
         const updated = this.deps.store.patchBotProfile(bot.id, profile);
         if (updated) recordProfileChange(bot.id, "import", "library", before, profileSnapshot(updated));
       }
+      // Security: a release that asks for more is asked about, never connected.
+      const was = this.previous?.package.agents.find((one) => one.key === agent.key)?.needs ?? [], connected = connectionsOf(bot);
+      const more = (agent.needs ?? []).filter((id) => !was.includes(id) && !connected.includes(id));
+      if (more.length) this.deps.missing?.(bot.id, more);
       const installed = bot.installedPackage && { ...bot.installedPackage, release: this.pkg.release, sha256: this.sha256 };
       // The stamps go last: a part written before a crash and not yet stamped is kept, never written twice.
       this.deps.store.patchBot(bot.id, { ...narrower, ...(playbooks ? { playbooks } : {}), packageBase: base, ...(installed ? { installedPackage: installed } : {}) });

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import type { WireBot } from "../shared/wire.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const PING_MS = 15_000;
@@ -21,7 +22,8 @@ it("sends no keep-warm request with the tools a bot had before they were switche
   };
   try {
     const make = async (name: string) => {
-      const { bot } = await control("new-bot", "--name", name) as { bot: { id: string; activeTaskId: string } };
+      // The bot has what the case switches: the web.
+      const made = (await api<{ bot: { id: string; threadId: string } }>("POST", "/api/bots", withOnly({ name }, "web"))).bot, bot = { id: made.id, activeTaskId: made.threadId };
       await api("PATCH", `/api/bots/${bot.id}`, { cacheKeepWarm: true });
       return bot;
     };

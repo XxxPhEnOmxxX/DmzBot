@@ -1,5 +1,6 @@
 import type { TemplateCard, TemplateDetails, TemplateRepoPublish } from "../../shared/share-card";
 import type { PackageDocument } from "../../shared/package-format";
+import type { ConnectionId } from "../../shared/connections";
 import { SKILL_FILE_LIMITS, skillFilePathProblem } from "../../shared/skill-files";
 import { activeLocale, t } from "./i18n";
 import { api, type Action, type Bot, type Group } from "@/state/store";
@@ -66,19 +67,24 @@ export function teamOfPackage(document: PackageDocument, creates: boolean): Impo
 export const olderTeamSource = (manifest: unknown): { files: Record<string, string> } =>
   ({ files: typeof manifest === "string" ? { "botmrr.md": manifest } : { "team.dmzbot.json": JSON.stringify(manifest) } });
 
-export type Agreed = { brief: boolean; leader: boolean };
-export const NOTHING_AGREED: Agreed = { brief: false, leader: false };
+/** What one bot of a file asks to have connected: ids of our list. `name` is the file's text. */
+export interface ImportNeed { agent: string; name: string; needs: ConnectionId[] }
+
+export type Agreed = { brief: boolean; leader: boolean; needs: boolean };
+export const NOTHING_AGREED: Agreed = { brief: false, leader: false, needs: false };
 /** What goes back with the import: only what was ticked, as it was shown. */
-export const agreedOf = (team: ImportTeam | null | undefined, agreed: Agreed) => ({
+export const agreedOf = (team: ImportTeam | null | undefined, agreed: Agreed, needs?: ImportNeed[]) => ({
   ...(agreed.brief && team?.brief ? { brief: team.brief } : {}),
   ...(agreed.leader && team?.leader ? { leader: team.leader.key } : {}),
+  // Security: the yes is for the whole list that was shown, never a part of it.
+  ...(agreed.needs && needs?.length ? { needs: Object.fromEntries(needs.map((one) => [one.agent, one.needs])) } : {}),
 });
 
 export const previewImport = (source: ImportSource) =>
-  api<{ details: TemplateDetails; team?: ImportTeam }>("/api/share/import?preview=1", post(source));
+  api<{ details: TemplateDetails; team?: ImportTeam; needs?: ImportNeed[] }>("/api/share/import?preview=1", post(source));
 
 /** Adds the template as new bots alongside everything here and selects the first one. */
-export async function addImport(source: ImportSource, dispatch: (action: Action) => void, agreed: { brief?: string; leader?: string } = {}): Promise<ImportedTemplate & { loose?: true }> {
+export async function addImport(source: ImportSource, dispatch: (action: Action) => void, agreed: ReturnType<typeof agreedOf> = {}): Promise<ImportedTemplate & { loose?: true }> {
   const added = await api<ImportedTemplate & { loose?: true }>("/api/share/import", post({ ...source, ...agreed }));
   for (const bot of added.bots) dispatch({ type: "botAdded", bot });
   for (const group of added.groups ?? []) dispatch({ type: "groupPatched", group });
@@ -90,7 +96,7 @@ export async function addImport(source: ImportSource, dispatch: (action: Action)
 
 /** What a bot brought by a file starts without, and where to give it back. */
 export const closedLine = (networkClosed: readonly string[] = []): string => [
-  t("templateImport.arrivedClosed"), ...(networkClosed.length ? [t("templateImport.networkClosed", { names: networkClosed.join(", ") })] : []),
+  t("templateImport.arrivedConnected"), ...(networkClosed.length ? [t("templateImport.networkClosed", { names: networkClosed.join(", ") })] : []),
 ].join(" ");
 
 export function addedLine(added: Pick<ImportedTemplate, "appsToConnect" | "networkClosed"> & { loose?: true }): string {

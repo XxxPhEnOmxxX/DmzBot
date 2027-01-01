@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ImagePlus, Loader2, Trash2 } from "lucide-react";
 
 import { cn } from "@/lib/cn";
@@ -27,39 +27,25 @@ const CROP_KEY: Record<(typeof IMAGE_CROPS)[number], LocaleKey> = {
   square: "botPanel.avatar.square",
 };
 
-/** `inModal`: the window around it is the dialog. `generates`: false for who the server does not make a picture for. */
-export function AvatarEditorCard({ bot, onPatch, onClose, inModal = false, generates = true }: {
+/** The window around it is the dialog. `generates`: false for who the server does not make a picture for. */
+export function AvatarEditorCard({ bot, onPatch, generates = true }: {
   bot: Bot;
-  inModal?: boolean;
   generates?: boolean;
   onPatch: (patch: AvatarPatch) => void;
-  onClose: () => void;
 }) {
   const image = useAvatarImage(bot, onPatch);
   const { fileRef, crop, uploading, generating, busy, error, upload, removeImage, generate } = image;
   const showsImage = crop !== "mascot" && Boolean(bot.avatarUrl);
   const [tab, setTab] = useState<AvatarEditorTab>(showsImage ? "upload" : "bot");
   const tabsRef = useRef<HTMLDivElement>(null);
-  // The card is a dialog: focus moves into it, onto the tab it opened on, so Escape and Tab work from the start.
+  // Focus moves onto the tab it opened on, so the keyboard starts inside the dialog.
   useEffect(() => {
     tabsRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
   }, []);
   const reset = useResetAvatar();
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (inModal || event.key !== "Escape") return;
-    event.preventDefault();
-    event.stopPropagation();
-    onClose();
-  };
-
   return (
-    <div
-      {...(!inModal && { role: "dialog", "aria-label": t("botPanel.avatar.edit"), "data-look": "popover" })}
-      data-panel-avatar-editor
-      onKeyDown={onKeyDown}
-      className={inModal ? "text-left" : "popover-surface absolute inset-x-[-5px] top-[80px] z-30 overflow-hidden rounded-2xl border border-ink/[0.08] bg-menu text-left shadow-2xl shadow-black/50"}
-    >
+    <div data-panel-avatar-editor className="text-left">
       <div ref={tabsRef} className="flex items-center gap-0.5 border-b border-ink/[0.06] p-2">
         {TABS.filter(([id]) => generates || id !== "generate").map(([id, label]) => (
           <button

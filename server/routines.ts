@@ -31,7 +31,7 @@ import { busyWait, markStop, RunClock, runOverLimit, SlowStops, withBoundedStops
 import { noStartAlert, turnBackOn } from "./routine-no-start.ts"; import { afterRunSpacing, failureSpacingAlert, runSpacing } from "./routine-failure-spacing.ts"; import { blockingRun, recordSkip, type RoutineSkips } from "./routine-skips.ts";
 import { restartRetryAt, startupDecision } from "./routine-restarts.ts"; import { routineHealthOf, type RoutineHealth } from "./routine-health.ts"; import { Occurrences, ROUTINE_TURN_GONE } from "./routine-occurrences.ts"; import type { Occurrence } from "./routine-ledger.ts";
 import { CATCH_UP_MS, planOccurrence, settleRestored, staggered } from "./routine-catch-up.ts"; import { evictRuns } from "./routine-run-history.ts"; import { RunWatch } from "./routine-run-watch.ts"; import { scheduleSection, type ScheduleSection } from "./routine-schedule-report.ts";
-import type { EventRunReceipt } from "./routine-event-receipts.ts"; import { RoutineEvents, type EventRunInput } from "./routine-events.ts"; import { waitsToWakeAgain, wakeGiveUp, wakeRetry, wakeRetryEnded, type WakeRetryMark } from "./routine-wake-retry.ts";
+import type { SourcesSaved } from "./routine-sources.ts"; import type { EventRunReceipt } from "./routine-event-receipts.ts"; import { RoutineEvents, type EventRunInput } from "./routine-events.ts"; import { waitsToWakeAgain, wakeGiveUp, wakeRetry, wakeRetryEnded, type WakeRetryMark } from "./routine-wake-retry.ts";
 import { attachmentPathsOf } from "./routine-attachments.ts"; import { cloneRoutine, cloneRun, routinesWithHealth, routineWithHealth, runHeldById, waitingRunIds } from "./routine-list.ts"; import { noteWorkWaiting } from "./waiting-order.ts";
 import { loadInstalledPackage, matchingRequestReceipt, rememberRequest } from "./routine-load.ts";
 import { applyHolds, holdCauses, type AppliedHolds } from "./routine-holds.ts";
@@ -195,6 +195,7 @@ interface RoutineFile {
   runs: RoutineRun[];
   routineRequestReceipts?: RoutineRequestReceipt[];
   webhookRunReceipts?: EventRunReceipt[];
+  runSources?: SourcesSaved;
   startupLaunchId?: string;
   noStartOffsChecked?: true;
   ownerNotices?: RoutineOwnerNotice[];
@@ -224,6 +225,7 @@ export interface RoutineManagerOptions {
   frozenResultsThread?: (botId: string, threadId: string) => boolean;
   discardResultsThread?: (botId: string, threadId: string) => void;
   /** The text of a run with a `batchRef`, asked for when it starts; null when its events are gone. */ batchPrompt?: (run: RoutineRun) => string | null;
+  /** The path of the phone in this automation's events, when its mandate declares one (routine-sources.ts). */ sourceField?: (routineId: string) => string | undefined;
   startTurn: (
     botId: string,
     threadId: string,
@@ -340,6 +342,7 @@ export class RoutineManager {
     ({ routines: this.routines, unloadedRoutines: this.unloadedRoutines, runs: this.runs, malformedAttachments: this.malformedAttachments, routineRequestReceipts: this.routineRequestReceipts,
       webhookRunReceipts: this.webhookRunReceipts, frozenPending: this.frozenPending, ownerNotices: this.ownerNotices, holds: this.holds,
       startupLaunchId: this.startupLaunchId, noStartOffsChecked: this.noStartOffsChecked } = read);
+    this.events.sources.load(read.runSources);
     this.disk.loaded(read.text);
     const cut = settleRestored(this.routines, this.runs, this.ledger.restoredThrough, this.now(), (routine, past) => this.advancePastOccurrence(routine, past, past)).map(cloneRun); this.ledger.restoredThrough = null;
     let restarts = 0;
@@ -769,8 +772,9 @@ export class RoutineManager {
   }
 
   webhookRunReceipt(webhookId: string, deliveryId: string): { id: string } | null { return this.events.receipt(webhookId, deliveryId); }
+  sourceEvents(runId: string) { return this.events.sources.of(runHeldById(this.runs, runId)); }
   enqueueWebhook(input: EventRunInput): { id: string } { return this.events.enqueue(input); }
-  mergeIntoQueuedRun(webhookId: string, deliveryId: string, sameConversation: boolean, merge: (prompt: string) => string | null, resultsThreadId?: string): { id: string } | null { return this.events.merge(webhookId, deliveryId, sameConversation, merge, resultsThreadId); }
+  mergeIntoQueuedRun(webhookId: string, deliveryId: string, sameConversation: boolean, merge: (prompt: string) => string | null, resultsThreadId?: string, data?: unknown): { id: string } | null { return this.events.merge(webhookId, deliveryId, sameConversation, merge, resultsThreadId, data); }
   activeWebhookRunCount(webhookId: string): number { return this.events.activeCount(webhookId); }
   cancelQueuedWebhook(webhookId: string, message: string): void { this.events.cancelQueued(webhookId, message); }
 
@@ -1284,6 +1288,14 @@ export class RoutineManager {
     if (run) this.failRun(run, why);
   }
 
+  /** Privacy: a trigger's run keeps nothing its turn said, but the engine's words for why it failed may quote its group,
+   * so they go with its conversation: at the term, and when the group is deleted (2026-12-27-99). */
+  forgetTriggerFailures(threadIds: readonly string[]): void {
+    const held = this.runs.filter((run) => run.batchRef?.startsWith("mt_") && run.threadId !== undefined && threadIds.includes(run.threadId) && (run.error !== undefined || run.attention !== undefined));
+    for (const run of held) { delete run.error; delete run.errorCode; delete run.errorParams; delete run.attention; delete run.attentionCode; delete run.attentionParams; }
+    if (held.length) this.save();
+  }
+
   failThread(threadId: string, message: string, facts: RoutineFailureFacts = {}) {
     const run = this.runs.find((r) => r.threadId === threadId && ["running", "waiting"].includes(r.status));
     if (run) this.settleFailure(run, message, facts);
@@ -1504,11 +1516,11 @@ export class RoutineManager {
       routines: [...this.routines, ...this.unloadedRoutines],
       runs: this.runs,
       routineRequestReceipts: this.routineRequestReceipts,
-      webhookRunReceipts: this.webhookRunReceipts,
+      webhookRunReceipts: this.webhookRunReceipts, ...this.events.sources.saved(this.runs),
       ...(this.startupLaunchId === undefined ? {} : { startupLaunchId: this.startupLaunchId }), ...(this.noStartOffsChecked ? { noStartOffsChecked: true } : {}),
       ...(this.ownerNotices.length ? { ownerNotices: this.ownerNotices } : {}),
       ...(this.holds.length ? { holds: this.holds } : {}),
     } satisfies RoutineFile));
-    this.progress.written(); recordOccurrences();
+    this.progress.written(); recordOccurrences(); this.events.sources.prune(this.runs);
   }
 }

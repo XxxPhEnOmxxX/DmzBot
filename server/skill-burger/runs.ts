@@ -6,12 +6,13 @@ import { z } from "zod";
 
 import type { LineTurn } from "../host/turn-line.ts";
 import { RUN_STEP_MARK } from "../../shared/skill-burger/layers.ts";
-import type { WorkflowStep } from "../../shared/skill-burger/format.ts";
+import type { Workflow, WorkflowStep } from "../../shared/skill-burger/format.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
 import { recordBotChange } from "../host/bot-authored.ts";
 import { applyEdit, editSchema, editUndo } from "./edit.ts";
 import { createExecutors, type ExecutorContext } from "./executors.ts";
 import { createRunHistory } from "./history.ts";
+import { type BurgerBot, notRunWarning } from "./limits.ts";
 import { createRunStates } from "./run-state.ts";
 import { resumeRun, startRun, type RunDeps, type RunEnvelope, type StepExecutors, type StepResult } from "./runner.ts";
 import { createScriptBurgers, type ScriptTurn } from "./script/burger.ts";
@@ -100,6 +101,13 @@ export function createSkillBurgerRuns(deps: {
   ran?: (use: { name: string; botId: string; threadId: string }) => void;
   /** Why this turn may change no Skill Burger, whoever saved it (host/line-writes.ts). */
   refusesEdit?: (turn: LineTurn) => { error: string; errorKey?: string } | null;
+  /** What a change's answer needs to say which steps the burger's bot cannot run. */
+  warns?: {
+    bot(botId: string, threadId: string): BurgerBot | undefined;
+    /** Who asked for this turn themselves in their own private conversation; else null. */
+    asker(turn: LineTurn & { botId: string }): string | null;
+    levelOf(person: string, botId: string): "none" | "view" | "chat" | "edit";
+  };
 }) {
   const states = createRunStates(join(deps.dataDir, "skill-burger-runs"));
   const scriptRuns = createScriptRuns(join(deps.dataDir, "skill-burger-scripts"));
@@ -114,6 +122,16 @@ export function createSkillBurgerRuns(deps: {
   });
   const scriptTurn = (turn: BurgerTurn, signal: AbortSignal): ScriptTurn => ({ botId: turn.botId, threadId: turn.threadId, exec: runDeps(turn, signal).exec, publish: (event) => turn.publish(event), signal });
   const edited = (turn: BurgerTurn, name: string) => recordBotChange({ botId: turn.botId, threadId: turn.threadId, tool: "workflow_edit", action: "workflow.update", skill: name });
+  /** Security: the bot's answer is read by whoever reads the conversation, so what a bot goes without is said only when
+   * the person who may configure it asked in private, and another bot is named only to whoever sees it. */
+  const warned = async (turn: BurgerTurn, calling: LineTurn, botId: string | undefined, workflow: Workflow) => {
+    if (!deps.warns || !botId) return {};
+    const person = deps.warns.asker({ ...calling, botId: turn.botId });
+    const held = person ? deps.warns.levelOf(person, botId) : "none";
+    const bot = botId === turn.botId || held !== "none" ? deps.warns.bot(botId, turn.threadId) : undefined;
+    const notRun = bot ? await notRunWarning(workflow, bot, held === "edit") : undefined;
+    return notRun ? { notRun } : {};
+  };
   const finished = (turn: BurgerTurn, name: string | undefined, envelope: RunEnvelope) => {
     if (envelope.status !== "needs_input") open.delete(envelope.run);
     if (name) history.record({ name, botId: turn.botId, threadId: turn.threadId }, envelope);
@@ -198,7 +216,7 @@ export function createSkillBurgerRuns(deps: {
     if ("stale" in saved) return json(res, 409, { error: "The Skill Burger changed meanwhile; read it again and retry." });
     if ("error" in saved) return json(res, 422, saved);
     edited(turn, name);
-    return json(res, 200, { skill: saved, undo: editUndo.keep(name, found.workflow, saved.sha256) });
+    return json(res, 200, { skill: saved, undo: editUndo.keep(name, found.workflow, saved.sha256), ...(await warned(turn, calling, found.botId, next)) });
   };
 
   /** The routes for one agents tool call: `authorization` is the bearer it came with. */

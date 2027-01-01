@@ -119,7 +119,7 @@ describe("create_bot connections", () => {
     for (const connections of [null, "", undefined]) expect(await sent("create_bot", { ...scout, connections })).toBeUndefined();
   });
 
-  // The ids are not listed: they cost the tight CLI budget a cut in every tool's words. The server's refusal names them.
+  // create_bot lists the ids (agents-catalog-connections.test.ts); the group operation, whose words say "as in create_bot", does not.
   it("takes connections in both tools' schemas", () => {
     const create = (fullInputSchema("create_bot") as { properties: object }).properties as Record<string, { items?: { type?: string } }>;
     expect(create.connections?.items?.type).toBe("string");
@@ -172,6 +172,24 @@ describe("team creation with every optional field filled in", () => {
     const operations = [{ action: "create", key: "buyer", botId: "b-9", fields: { name: "Buyer" } }];
     await callTool("propose_team_setup", { reason: "r", operations }, recording(calls, { state: "applied" }));
     expect(calls[0].body.plan.operations).toEqual(operations);
+  });
+
+  it("propose_team_setup says which servers were left out of a waiting card", async () => {
+    const out = await callTool("propose_team_setup", { reason: "r", operations: [{ action: "update", botId: "b-1", fields: { mcpServers: ["erp", "crm"] } }] },
+      recording([], { state: "pending", title: "Team", notReleased: [{ botId: "b-1", mcpServers: ["erp", "crm"] }] }));
+    expect(out.text).toContain("Left out, not released to that bot: erp, crm (bot b-1).");
+  });
+
+  it("propose_team_setup says which servers were left out of a setup applied at once", async () => {
+    const out = await callTool("propose_team_setup", { reason: "r", operations: [{ action: "update", botId: "b-1", fields: { mcpServers: ["erp"] } }] },
+      recording([], { state: "applied", result: { state: "applied" }, notReleased: [{ botId: "b-1", mcpServers: ["erp"] }] }));
+    expect(out.text).toContain("Left out, not released to that bot: erp (bot b-1).");
+  });
+
+  it("propose_team_setup names nothing left out when the answer names nothing", async () => {
+    const out = await callTool("propose_team_setup", { reason: "r", operations: [{ action: "update", botId: "b-1", fields: { mcpServers: ["erp"] } }] },
+      recording([], { state: "pending", title: "Team", notReleased: [{ botId: "b-1" }] }));
+    expect(out.text).toContain("Some of the requested servers are not released to bot b-1 and were left out. Which ones is not said here, since others read this conversation.");
   });
 
   it("create_bot drops blank effort and variant from the model choice", async () => {

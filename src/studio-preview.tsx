@@ -55,7 +55,7 @@ function fixture() {
 const read = fixture();
 const SWITCHES: Record<string, string> = { mcp: "set_bot_servers", app: "set_bot_app", skill: "set_bot_skill" };
 /** Whoever looks arranges everything and answers for every unit but the third. */
-const view = { ...read, nodes: read.nodes.map((node, at) => ({ ...node, can: [
+const view = { ...read, nodes: read.nodes.map((node, at) => ({ ...node, ...(node.id === "bot:b1" && { asks: 3 }), can: [
   ...(node.kind === "person" ? [] : [{ op: "arrange", allowed: true }]), ...(node.kind === "bot" ? [{ op: "move_bot", allowed: true }] : []),
   ...(node.kind === "unit" || node.kind === "company" ? [at === 3 ? { op: "receive_bot", allowed: false, reason: "manages-group" } : { op: "receive_bot", allowed: true }] : []),
 ] })), items: read.items.map((item, at) => ({ ...item, can: SWITCHES[item.family] ? [{ op: SWITCHES[item.family]!, allowed: at % 5 !== 3, ...(at % 5 === 3 && { reason: "manages-bot" }) }] : [] })) };
@@ -107,7 +107,7 @@ const WORK: readonly Handed[] = [...view.links.filter(({ state }) => state === "
 const config = createStudioConfig(), renderOpen = previewOpen(view, config);
 for (const one of params.get("open")?.split(",") ?? []) {
   const [bot, what] = one.split(":") as [string, OpenWhat];
-  if (what === "card" || what === "channel" || what === "unit" || FAMILIES.includes(what)) config.nodes.open(`bot:${bot}`, what);
+  if (what === "card" || what === "channel" || what === "unit" || what === "person" || FAMILIES.includes(what)) config.nodes.open(`bot:${bot}`, what);
 }
 const actionsOf = ({ id, kind }: TreeNode) => (kind === "bot" ? [{ icon: Settings, label: "Configurar", onClick: () => config.nodes.open(id, "card") }] : []);
 

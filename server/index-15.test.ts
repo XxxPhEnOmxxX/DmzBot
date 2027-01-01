@@ -12,7 +12,7 @@ describe("bot memory API", () => {
   const workspaceOf = (botId: string) => join(home, ".dmzbot", "workspaces", botId);
 
   it("lets a bot attach a file it made, and serves it only through that message", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "credentials"))).body.bot;
     try {
       const workspace = workspaceOf(bot.id);
       mkdirSync(workspace, { recursive: true });
@@ -103,7 +103,7 @@ describe("bot memory API", () => {
   });
 
   it("lets a bot send an archive, served only as a download", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "credentials"))).body.bot;
     try {
       const workspace = workspaceOf(bot.id);
       mkdirSync(workspace, { recursive: true });
@@ -143,7 +143,7 @@ describe("bot memory API", () => {
   });
 
   it("delivers a file a host engine's turn saved outside its folders by copy, and nothing else from there", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "credentials"))).body.bot;
     try {
       const attachWith = (token: string, path: string) => serverFetch(`/api/internal/attach-file`, {
         method: "POST",
@@ -197,7 +197,7 @@ describe("bot memory API", () => {
   });
 
   it("delivers any readable file at Full access on a self-hosted install, and only there", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "credentials"))).body.bot;
     try {
       const attachWith = (token: string, path: string) => serverFetch(`/api/internal/attach-file`, {
         method: "POST",
@@ -229,7 +229,7 @@ describe("bot memory API", () => {
   });
 
   it("keeps a turn to its attachment limit when the calls arrive at the same time", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "credentials"))).body.bot;
     try {
       const workspace = workspaceOf(bot.id);
       mkdirSync(workspace, { recursive: true });
@@ -251,7 +251,7 @@ describe("bot memory API", () => {
   });
 
   it("serves an image the bot attached through its message, and only that message's own attachments", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "credentials"))).body.bot;
     try {
       const workspace = workspaceOf(bot.id);
       mkdirSync(workspace, { recursive: true });
@@ -288,7 +288,7 @@ describe("bot memory API", () => {
   });
 
   it("recalls nothing of a private chat in a room, nor of a room in a private chat", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "credentials"))).body.bot;
     const room = (await api("POST", "/api/groups", { name: "Ops", memberIds: [bot.id] })).body.group;
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
@@ -358,8 +358,8 @@ describe("bot memory API", () => {
   });
 
   it("session_search recalls the bot's own earlier task from a later one, and only its own", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
-    const other = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "credentials"))).body.bot;
+    const other = (await api("POST", "/api/bots", withOnly({}, "computer", "credentials"))).body.bot;
     try {
       for (const b of [bot, other]) {
         expect((await api("PATCH", `/api/bots/${b.id}`, {
@@ -436,7 +436,7 @@ describe("bot memory API", () => {
   });
 
   it("tells the desktop whether to hold the computer awake for a routine due within the hour", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "credentials"))).body.bot;
     let routineId: string | null = null;
     try {
       const idle = await api("GET", "/api/routines/wake");
@@ -458,7 +458,7 @@ describe("bot memory API", () => {
   });
 
   it("marks every unseen routine failure seen through one client endpoint", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "credentials"))).body.bot;
     let missedRoutineId: string | null = null;
     let failingRoutineId: string | null = null;
     const mine = (snapshot: { runs: Array<{ id: string; routineId: string; status: string; seenAt?: number }> }, id: string | null) =>
@@ -513,8 +513,8 @@ describe("bot memory API", () => {
   });
 
   it("session_search by time lists the conversation's own recent messages, never a room's in a chat nor a chat's in a room", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
-    const other = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "credentials"))).body.bot;
+    const other = (await api("POST", "/api/bots", withOnly({}, "computer", "credentials"))).body.bot;
     let groupId: string | null = null;
     try {
       for (const b of [bot, other]) {
@@ -584,7 +584,7 @@ describe("bot memory API", () => {
   });
 
   it("reads empty memory for a fresh bot and 404s a bot that does not exist", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "credentials"))).body.bot;
     try {
       const fresh = await api("GET", `/api/bots/${bot.id}/memory`);
       expect(fresh.status).toBe(200);
@@ -596,7 +596,7 @@ describe("bot memory API", () => {
   });
 
   it("round-trips a MEMORY.md edit and rejects non-string or oversized text", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "credentials"))).body.bot;
     try {
       const saved = await api("PUT", `/api/bots/${bot.id}/memory`, { text: "# Memory\n- prefers pnpm\n" });
       expect(saved.status).toBe(200);
@@ -618,7 +618,7 @@ describe("bot memory API", () => {
   });
 
   it("lists memory/ topic files", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "credentials"))).body.bot;
     try {
       const memDir = join(workspaceOf(bot.id), "memory");
       mkdirSync(memDir, { recursive: true });
@@ -639,7 +639,7 @@ describe("bot memory API", () => {
   const soulFileOf = (botId: string) => join(home, ".dmzbot", "bots", botId, "SOUL.md");
 
   it("round-trips soul through both PATCH routes and mirrors it to SOUL.md", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "credentials"))).body.bot;
     try {
       expect(bot.soul).toBe("");
       expect(readFileSync(soulFileOf(bot.id), "utf8")).toBe("");
@@ -663,7 +663,7 @@ describe("bot memory API", () => {
   });
 
   it("keeps mixed-request runtime revocations effective when profile persistence fails", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({ name: "Mixed profile safety" }, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "Mixed profile safety" }, "computer", "credentials"))).body.bot;
     const botsFile = join(home, ".dmzbot", "bots.json");
     let saved: string | undefined;
     try {
@@ -689,7 +689,7 @@ describe("bot memory API", () => {
   });
 
   it("reads the soul with its file path, and reports, applies, or discards drift", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "credentials"))).body.bot;
     try {
       await api("PATCH", `/api/bots/${bot.id}`, { soul: "Be brief." });
       const clean = await api("GET", `/api/bots/${bot.id}/soul`);
@@ -738,7 +738,7 @@ describe("bot memory API", () => {
   });
 
   it("apply-file refuses to apply text the client did not actually see", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "credentials"))).body.bot;
     try {
       await api("PATCH", `/api/bots/${bot.id}`, { soul: "Be brief." });
       writeFileSync(soulFileOf(bot.id), "A");
@@ -760,7 +760,7 @@ describe("bot memory API", () => {
   });
 
   it("pins rollback to a unique row and refuses stale or bodyless undo", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({ name: "History safety" }, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "History safety" }, "computer", "credentials"))).body.bot;
     try {
       await api("PATCH", `/api/bots/${bot.id}`, { soul: "one" });
       await api("PATCH", `/api/bots/${bot.id}`, { soul: "two" });
@@ -778,7 +778,7 @@ describe("bot memory API", () => {
   });
 
   it("lists instruction changes in the Changes list's shape, and its Undo puts the old text back", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({ name: "Soul changes" }, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "Soul changes" }, "computer", "credentials"))).body.bot;
     try {
       await api("PATCH", `/api/bots/${bot.id}`, { soul: "Be brief." });
       await api("PATCH", `/api/bots/${bot.id}`, { soul: "Be brief.\nUse metric units." });
@@ -792,7 +792,7 @@ describe("bot memory API", () => {
   });
 
   it("puts rules for every bot ahead of a bot's own instructions, counted in what it loads every turn", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({ name: "Rules reader" }, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "Rules reader" }, "computer", "credentials"))).body.bot;
     try {
       expect((await api("PUT", "/api/config", { everyBotRules: "Answer in British English." })).body.everyBotRules).toBe("Answer in British English.");
       await api("PATCH", `/api/bots/${bot.id}`, { soul: "Be brief." });
@@ -809,7 +809,7 @@ describe("bot memory API", () => {
   });
 
   it("refuses redacted history restores without changing SOUL and still restores exact safe text", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({ name: "Redacted history" }, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "Redacted history" }, "computer", "credentials"))).body.bot;
     const file = join(home, ".dmzbot", "bots", bot.id, "history.ndjson");
     const exact = "  Be brief.\n\nKeep this whitespace.  \n";
     const current = "Current instructions.";
@@ -850,7 +850,7 @@ describe("bot memory API", () => {
   });
 
   it("guards file actions against new profile/file edits and reports unreadable mirrors", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({ name: "File safety" }, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "File safety" }, "computer", "credentials"))).body.bot;
     let held: Awaited<ReturnType<typeof delayedJsonBody>> | undefined;
     try {
       await api("PATCH", `/api/bots/${bot.id}`, { soul: "canonical" });
@@ -875,7 +875,7 @@ describe("bot memory API", () => {
   });
 
   it("previews the system prompt the model will see, section by section", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({ name: "Kiwi", title: "Tracker", description: "Files bugs." }, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "Kiwi", title: "Tracker", description: "Files bugs." }, "computer", "credentials"))).body.bot;
     try {
       const before = await api("GET", `/api/bots/${bot.id}/system-prompt`);
       expect(before.status).toBe(200);
@@ -922,7 +922,7 @@ describe("bot memory API", () => {
   });
 
   it("builds a plain-language overview from a bot's real settings and history", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({ name: "Kiwi", title: "Tracker", description: "Files bugs." }, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "Kiwi", title: "Tracker", description: "Files bugs." }, "computer", "credentials"))).body.bot;
     try {
       // Pin the settings-dependent sentences a fresh record would not guarantee (composio false whatever the connector reports).
       await api("PATCH", `/api/bots/${bot.id}`, { computer: "off", composio: false });

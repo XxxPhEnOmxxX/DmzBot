@@ -46,7 +46,10 @@ describe("a bot that writes first where the service takes only approved template
   beforeAll(async () => {
     folder = mkdtempSync(join(tmpdir(), "dmz-messenger-template-"));
     writeFileSync(at("calls.json"), JSON.stringify({ "hold-": [{ name: "Bash", input: { command: "sleep" }, hold: true }] }));
+    // Noon where the server is: nobody outside is written to at night by the bot itself.
+    const ahead = 12 - new Date().getUTCHours();
     server = await startIdentityServer({
+      TZ: `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`,
       NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder, DMZ_TEST_MESSENGER_PROFILES: "1",
       DMZ_WEBHOOK_PUBLIC_URL: "https://bots.example.com", FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"),
     }, { features: { singleLine: true } });
@@ -85,5 +88,39 @@ describe("a bot that writes first where the service takes only approved template
     const audit = JSON.stringify(await ok("GET", "/api/identity/audit?limit=100"));
     expect(audit).toContain("agreed");
     expect(audit).not.toContain(PHONE);
+  }, 240_000);
+
+  it("lets an automation start by a template only once its authorisation declares that the people agreed", async () => {
+    const phone = "+5527999990031";
+    plays({ knows: { phone, id: "nina", conversation: "nina" } });
+    const [made] = (await ok("GET", "/api/messengers")).channels as Array<{ id: string; links: { id: string }[] }>;
+    await studio({ op: "change_link", channel, revision: await revision(), link: made!.links[0]!.id, permissions: ["reply-direct", "write-contact"], start: { ways: ["order", "automation"], orders: "users", perDay: 20 } });
+    const hook = await ok("POST", "/api/webhooks", { name: "Visits", prompt: "hold- tell the client", botId: bot.id });
+    const { id, endpointId } = hook.webhook as { id: string; endpointId: string };
+    const mandate = { classes: ["send-pay"], native: "refused", outside: "refuse", writeOutside: { to: "clients", reason: "they asked", source: { kind: "event", field: "phone" }, perDay: 5 } };
+    await ok("PUT", `/api/automations/${id}/mandate`, mandate);
+    expect((await ok("GET", `/api/automations/${id}/mandate`)).able.writeOutsideDeclares).toBe(true);
+    const had = out().length;
+    const run = async (work: () => Promise<void>) => {
+      rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true });
+      expect((await fetch(`http://127.0.0.1:${server.port() + 1}/hooks/${endpointId}`, { method: "POST", headers: { "x-dmzbot-secret": hook.credential.secret, "content-type": "application/json" }, body: JSON.stringify({ phone }) })).status).toBe(202);
+      await vi.waitFor(() => { expect(readFileSync(server.dumpPath, "utf8"), server.output().slice(-2_000)).toContain("tell the client"); }, WAIT);
+      token = env().DMZ_COMMS_TOKEN!;
+      try { await work(); } finally { await end(); }
+    };
+    await run(async () => {
+      expect(await tool({ to: phone, ...template("Friday") })).toMatchObject({ status: 409, body: { error: expect.stringContaining("agreed to receive messages") } });
+      expect(out()).toHaveLength(had);
+    });
+    expect((await ok("GET", `/api/automations/${id}/activity`)).events).toContainEqual(expect.objectContaining({ type: "mandate-refused", reason: "no-consent", needsAttention: true }));
+    await ok("PUT", `/api/automations/${id}/mandate`, { ...mandate, writeOutside: { ...mandate.writeOutside, agreed: true } });
+    await run(async () => {
+      expect(await tool({ to: phone, ...template("Friday") })).toMatchObject({ status: 200 });
+      await vi.waitFor(() => { expect(out().slice(had).map(({ text }) => text), server.output().slice(-1_500)).toEqual(["We come on Friday. Reply STOP to get no more."]); }, WAIT);
+    });
+    const audit = (await ok("GET", "/api/identity/audit?limit=100")).events as Array<{ event: string; details?: Record<string, unknown> }>;
+    expect(audit.filter(({ event }) => event === "agents.messenger-started").map(({ details }) => [details?.way, details?.relation])).toContainEqual(["automation", "agreed"]);
+    expect(audit.some(({ event, details }) => event === "agents.mandate-changed" && details?.writeOutsideAgreed === true)).toBe(true);
+    expect(JSON.stringify(audit)).not.toContain(phone);
   }, 240_000);
 });

@@ -5,9 +5,11 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/state/api";
 import type { DraftChoices, DraftView } from "../../shared/skill-burger/draft-view";
 import type { Workflow } from "../../shared/skill-burger/format";
-import type { SavedWorkflow } from "../../shared/skill-burger/saved";
+import type { NotRun, SavedWorkflow } from "../../shared/skill-burger/saved";
 
-export type { DraftChoices, DraftView, SavedWorkflow };
+export type { DraftChoices, DraftView, NotRun, SavedWorkflow };
+/** A burger just saved, with what its bot cannot run of it. */
+export type JustSaved = SavedWorkflow & { notRun?: NotRun };
 
 const CHANGED = "dmz:skill-burgers-changed";
 /** A browser where someone switched the run list off starts each burger folded to its top bun. */
@@ -17,11 +19,11 @@ function changed(): void {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(CHANGED));
 }
 
-export async function saveBurger(input: { botId: string; threadId: string; summary?: string; name?: string } & DraftChoices): Promise<SavedWorkflow> {
-  const { skill } = await api<{ skill: SavedWorkflow }>("/api/skill-burgers", { method: "POST", body: JSON.stringify(input) });
+export async function saveBurger(input: { botId: string; threadId: string; summary?: string; name?: string } & DraftChoices): Promise<JustSaved> {
+  const { skill, notRun } = await api<{ skill: SavedWorkflow; notRun?: NotRun }>("/api/skill-burgers", { method: "POST", body: JSON.stringify(input) });
   changed();
   try { globalThis.localStorage?.removeItem("dmz-skill-burger-closes"); } catch {}
-  return skill;
+  return notRun ? { ...skill, notRun } : skill;
 }
 
 const path = (name: string, query = "") => `/api/skill-burgers/${encodeURIComponent(name)}${query ? `?${query}` : ""}`;
@@ -114,9 +116,9 @@ export async function fetchBurgerRuns(name: string): Promise<BurgerRunRecord[]> 
 }
 
 /** "Update the burger with this fix": the steps the bot took to get past a failed step replace that step. */
-export async function keepBurgerFix(input: { name: string; runBotId: string; threadId: string; run: string; step: string }): Promise<{ skill: SavedWorkflow; undo: string }> {
+export async function keepBurgerFix(input: { name: string; runBotId: string; threadId: string; run: string; step: string }): Promise<{ skill: SavedWorkflow; undo: string; notRun?: NotRun }> {
   const { name, ...rest } = input;
-  const result = await api<{ skill: SavedWorkflow; undo: string }>(`/api/skill-burgers/${encodeURIComponent(name)}/fix`, {
+  const result = await api<{ skill: SavedWorkflow; undo: string; notRun?: NotRun }>(`/api/skill-burgers/${encodeURIComponent(name)}/fix`, {
     method: "POST", body: JSON.stringify(rest),
   });
   changed();
@@ -124,9 +126,9 @@ export async function keepBurgerFix(input: { name: string; runBotId: string; thr
 }
 
 /** Runs saved in this window, by run: a card that comes back (another chat opened, then this one) shows the save. */
-const savedRuns = new Map<string, SavedWorkflow>();
+const savedRuns = new Map<string, JustSaved>();
 export const savedRun = (run: string) => savedRuns.get(run);
-export function rememberSavedRun(run: string, skill: SavedWorkflow | null): void {
+export function rememberSavedRun(run: string, skill: JustSaved | null): void {
   if (skill) savedRuns.set(run, skill);
   else savedRuns.delete(run);
 }
@@ -148,9 +150,9 @@ export const runCommand = (name: string, inputs: Record<string, string> = {}) =>
 };
 
 /** One tap's "Add the path": the steps the bot did by judgement for a case nobody had saved become that case's steps. */
-export async function addBurgerPath(input: { name: string; runBotId: string; threadId: string; run: string; decide: string; case: string }): Promise<{ skill: SavedWorkflow; undo: string }> {
+export async function addBurgerPath(input: { name: string; runBotId: string; threadId: string; run: string; decide: string; case: string }): Promise<{ skill: SavedWorkflow; undo: string; notRun?: NotRun }> {
   const { name, ...rest } = input;
-  const result = await api<{ skill: SavedWorkflow; undo: string }>(`/api/skill-burgers/${encodeURIComponent(name)}/paths`, {
+  const result = await api<{ skill: SavedWorkflow; undo: string; notRun?: NotRun }>(`/api/skill-burgers/${encodeURIComponent(name)}/paths`, {
     method: "POST", body: JSON.stringify(rest),
   });
   changed();

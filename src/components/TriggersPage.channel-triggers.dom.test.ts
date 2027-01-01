@@ -58,7 +58,7 @@ const button = (text: string) => [...container.querySelectorAll("button")].find(
 it("lists a trigger with its sentence and who answers for it, and no words or group name the server withheld", async () => {
   const { words: _words, instructions: _instructions, ...unmanaged } = trigger("t2", { groups: [{ id: "g1", name: null }], can: { change: false, stop: false } });
   await show(trigger("t1"), unmanaged);
-  expect(row("t1").textContent).toContain("When someone writes “leak” in Site, Desk opens a ticket");
+  expect(row("t1").textContent).toContain("When someone writes “leak” in Site, Desk: Open a ticket.");
   expect(row("t1").textContent).toContain("Ana answers for it");
   expect(row("t2").textContent).toContain("one of the chosen words in a group you do not see");
   expect(row("t2").textContent).not.toContain("leak”");
@@ -151,4 +151,14 @@ it("says on the trigger since when it no longer speaks in its group, what was se
   expect(panel()).toMatch(/Stopped speaking in some of its groups today.*files, web or subagents/);
   await click(row("t3").querySelector("button"));
   expect(panel()).not.toContain("Stopped speaking");
+});
+
+it("says in the list and in the panel that a person answers for one whose responsible the reader does not see", async () => {
+  await show(trigger("t1", { responsible: null, hiddenResponsible: true }), trigger("t2", { responsible: null }));
+  expect(row("t1").textContent).toContain("A person answers for it");
+  expect(row("t2").textContent).not.toContain("answers for it");
+  await click(row("t1").querySelector("button"));
+  expect(container.querySelector("aside")!.textContent).toContain("A person answers for it");
+  await click(row("t2").querySelector("button"));
+  expect(container.querySelector("aside")!.textContent).not.toContain("answers for it");
 });

@@ -9,6 +9,8 @@ import { createBlocks } from "./blocks.ts";
 import { openMessengers } from "./db.ts";
 import type { MessageTemplate, MessengerAbilities, MessengerConnection, Outgoing, Sent } from "./driver.ts";
 import { createGate } from "./gate.ts";
+import { createMessengerNotify } from "../host/messenger-notify.ts";
+import { createIntroduction, type Introduce } from "./introduction.ts";
 import { createOutbox, type Outcome } from "./outbox.ts";
 import type { StartOrigin } from "./start-rule.ts";
 import { createStartLimits, createStarts, type StartRequest } from "./starts.ts";
@@ -30,7 +32,7 @@ afterEach(() => { for (const end of ends.splice(0)) end(); vi.useRealTimers(); }
 function fixture({ perDay = 1_000, can = PROFILES.free as MessengerAbilities } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-starts-"));
   let store = openMessengers(dir), messages = 0;
-  const now = { linked: new Set<string>(), restored: false, keeps: true, uses: true, audit: true, crash: "" };
+  const now = { linked: new Set<string>(), restored: false, keeps: true, uses: true, audit: true, crash: "", intro: (text: string, _asked?: Parameters<Introduce>[0]) => text };
   const link = testLink({ id: "l1", permissions: ["reply-direct", "start-user", "write-contact"], start: { ...ALL, perDay } });
   const audit: object[] = [], told: string[] = [], sent: Outgoing[] = [], answers: Sent[] = [], outcomes: Outcome[] = [];
   const connection = { send: async (message: Outgoing) => { sent.push(message); return answers.shift() ?? { is: "sent", id: `s${++messages}` }; } } as unknown as MessengerConnection;
@@ -42,7 +44,7 @@ function fixture({ perDay = 1_000, can = PROFILES.free as MessengerAbilities } =
     const outbox = createOutbox({ store, gate, service, connectionOf: () => connection, signatureOf: () => null, webOf: () => null, language: () => "en", fileOf: () => null, log: () => {} });
     outbox.onOutcome((one) => { outcomes.push(one); });
     const starts = createStarts({
-      store, limits, gate, service, enqueue: outbox.enqueue, join: outbox.join, onOutcome: outbox.onOutcome, keeps: () => now.keeps,
+      store, limits, gate, service, enqueue: outbox.enqueue, join: outbox.join, onOutcome: outbox.onOutcome, keeps: () => now.keeps, introduce: (asked) => now.intro(asked.text, asked),
       record: (entry) => { if (!now.audit) throw new Error("no audit"); audit.push(entry); }, stopped: (one) => { told.push(one.id); },
     });
     return { limits, outbox, starts };
@@ -497,6 +499,27 @@ describe("what tells a user, in their quiet hours", () => {
   });
 });
 
+describe("what goes around a message to someone outside", () => {
+  const texts = (box: ReturnType<typeof fixture>) => box.store.db.prepare("SELECT id, sealed FROM outbox ORDER BY number").all().map((row) => JSON.parse(box.store.open("outgoing", String(row.id), row.sealed as Uint8Array)!.toString("utf8")).text);
+
+  it("is put there by whoever introduces, and the text a person approved goes as it was shown", () => {
+    const box = fixture();
+    box.known("a", "b");
+    box.now.intro = (text) => `HELLO\n\n${text}`;
+    expect(box.ask("a", { text: "one" })).toMatchObject({ ok: true });
+    expect(box.ask("b", { text: "two", sends: "SHOWN two" })).toMatchObject({ ok: true });
+    expect(texts(box)).toEqual(["HELLO\n\none", "SHOWN two"]);
+  });
+
+  it("does not make two messages to two strangers differ: what is compared is the bot's own words", () => {
+    const box = fixture();
+    let many = 0;
+    box.now.intro = (text) => `I am ${"abcdefg".charAt(many++)} of the desk ${text}`;
+    for (const to of ["a", "b", "c", "d", "e"]) expect(box.ask(to, { text: "same words" }), to).toMatchObject({ ok: true });
+    expect(box.ask("f", { text: "same words" })).toMatchObject({ ok: false, why: "same-text" });
+  });
+});
+
 describe("where the service takes only approved templates from who never heard from them", () => {
   const VISIT: MessageTemplate = { name: "visit", language: "en", category: "utility", text: "We come on {{when}}. Reply STOP to get no more.", fields: ["when"], usable: true, state: "APPROVED" };
   const templates = (can: MessengerAbilities = PROFILES.templates) => fixture({ can });
@@ -508,7 +531,16 @@ describe("where the service takes only approved templates from who never heard f
     expect([box.rows("starts"), box.rows("outbox")]).toEqual([0, 0]);
     expect(said(box.ask("eve", from()))).toBe("yes");
     await box.settle();
-    expect(box.sent.map(({ text, template }) => [text, template])).toEqual([["We come on Monday. Reply STOP to get no more.", { name: "visit", language: "en", values: { when: "Monday" } }]]);
+    expect(box.sent.map(({ text, template }) => [text, template])).toEqual([[undefined, { name: "visit", language: "en", values: { when: "Monday" } }]]);
+  });
+
+  it("goes as the service approved it, with nothing around it", async () => {
+    const box = templates();
+    let introduced = 0;
+    box.now.intro = (text) => { introduced++; return `HELLO\n\n${text}`; };
+    expect(said(box.ask("eve", from()))).toBe("yes");
+    await box.settle();
+    expect([introduced, box.sent.map(({ text, template }) => [text, template?.values])]).toEqual([0, [[undefined, { when: "Monday" }]]]);
   });
 
   it("takes free words to someone who wrote a while ago", () => {
@@ -517,11 +549,17 @@ describe("where the service takes only approved templates from who never heard f
     expect(said(box.ask("rui"))).toBe("yes");
   });
 
-  it("does not take one that does not say how to stop to someone new", () => {
+  it("does not take one that does not say how to stop to someone new", async () => {
     const box = templates();
     expect(said(box.ask("eve", from({ text: "We come on {{when}}." })))).toBe("no-stop");
+    // Who wrote here and was never told how to stop is owed it as much.
     box.known("rui");
-    expect(said(box.ask("rui", from({ text: "We come on {{when}}." })))).toBe("yes");
+    expect(said(box.ask("rui", from({ text: "We come on {{when}}." })))).toBe("no-stop");
+    expect(said(box.ask("rui", from()))).toBe("yes");
+    // Told only once it left.
+    expect(said(box.ask("rui", { ...from({ text: "We come on {{when}}." }), again: true }))).toBe("no-stop");
+    await box.settle();
+    expect(said(box.ask("rui", { ...from({ text: "We come on {{when}}." }), again: true }))).not.toBe("no-stop");
   });
 
   it("refuses fields that do not fit, one that is not usable, and any where the service has none", () => {
@@ -549,5 +587,67 @@ describe("where the service takes only approved templates from who never heard f
     const box = fixture({ can: PROFILES.templates, perDay: 2 });
     for (const to of ["a", "b"]) expect(said(box.ask(to, from()))).toBe("yes");
     expect(box.ask("c", from())).toMatchObject({ ok: true, until: TEN + DAY });
+  });
+});
+
+describe("what counts as having said who writes and how to stop (2026-12-27-97, P10)", () => {
+  function real(box: ReturnType<typeof fixture>): void {
+    const introduce = createIntroduction({ db: box.store.db, ownerOf: () => null, channelOwner: () => null, chosen: () => undefined, botName: () => "Sales", personName: () => "Ana", organization: () => "Acme", say: (key) => key.split(".").at(-1)! });
+    box.now.intro = (_text, asked) => introduce(asked!);
+  }
+  const WHOLE = (text: string) => `introOrgFor\n\n${text}\n\nstopLine`;
+
+  it.each([["while the outbox has it", false], ["once the outbox forgot it", true]])("is not what a user was told as a user, %s", async (_when, forgotten) => {
+    const box = fixture();
+    real(box);
+    box.known("rui");
+    box.now.linked.add("rui");
+    // The way a bot tells a user (host/messenger-notify.ts), which is where an order to a number of theirs ends.
+    const notify = createMessengerNotify({ preferred: () => "simulated", quietUntil: () => null, placesOf: () => [box.place("rui")], start: (asked) => box.starts.start(asked), answer: () => { throw new Error("answered"); } });
+    expect(notify({ person: { key: "p_rui", id: "rui" }, bot: "orders", origin: ORDER, text: "Yours." })).toEqual({ is: "going" });
+    await box.settle(2 * DAY);
+    if (forgotten) box.store.db.prepare("DELETE FROM outbox").run();
+    box.now.linked.clear();
+    box.ask("rui", { text: "Now.", matter: box.matter("m1", "rui") });
+    await box.settle();
+    expect(box.texts()).toEqual(["Yours.", WHOLE("Now.")]);
+  });
+
+  it("is not one that still waits and then fails", async () => {
+    const box = fixture();
+    real(box);
+    box.known("rui");
+    box.ask("rui", { text: "Later.", matter: box.matter("m1", "rui"), notBefore: TEN + 5 * HOUR });
+    box.ask("rui", { text: "Now.", matter: box.matter("m2", "rui") });
+    box.answers.push({ is: "refused", why: "too-large" });
+    await box.settle(6 * HOUR);
+    expect(box.texts()).toEqual([WHOLE("Later."), WHOLE("Now.")]);
+  });
+
+  it("is not one that failed, also once the outbox forgot it", async () => {
+    const box = fixture();
+    real(box);
+    box.known("rui");
+    box.answers.push({ is: "refused", why: "too-large" });
+    box.ask("rui", { text: "Lost.", matter: box.matter("m1", "rui") });
+    await box.settle();
+    expect(box.whys()).not.toContain("sent");
+    await box.settle(31 * DAY);
+    box.store.db.prepare("DELETE FROM outbox").run();
+    box.ask("rui", { text: "Now.", matter: box.matter("m2", "rui") });
+    await box.settle();
+    expect(box.texts().at(-1)).toBe(WHOLE("Now."));
+  });
+
+  it("is one that left, also once the outbox forgot it", async () => {
+    const box = fixture();
+    real(box);
+    box.known("rui");
+    box.ask("rui", { text: "First.", matter: box.matter("m1", "rui") });
+    await box.settle(2 * DAY);
+    box.store.db.prepare("DELETE FROM outbox").run();
+    box.ask("rui", { text: "Now.", matter: box.matter("m2", "rui") });
+    await box.settle();
+    expect(box.texts()).toEqual([WHOLE("First."), "Now."]);
   });
 });

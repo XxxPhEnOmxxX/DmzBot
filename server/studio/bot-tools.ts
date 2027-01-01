@@ -6,10 +6,11 @@ import type { FamilyName, OperationFamily } from "./apply.ts";
 /** Where in the Studio a person does what no tool does. */
 export type StudioScreen = "channels";
 /** `narrows`: a bot only takes away with it; to give is for the screen. */
-export type BotTool = { tool: string; only?: "narrows" } | { none: "web-only"; where: StudioScreen };
+/** `own`: why that tool does it its own way, not through these operations. */
+export type BotTool = { tool: string; only?: "narrows"; own?: string } | { none: "web-only"; where: StudioScreen };
 
 const GROUPS: BotTool = { tool: "group_setup" }, STUDIO: BotTool = { tool: "studio" }, SERVERS: BotTool = { tool: "mcp_server" };
-const LINKS: BotTool = { tool: "agent_link" };
+const LINKS: BotTool = { tool: "agent_link", own: "it keeps its own consents of both ends" };
 const CHANNELS: BotTool = { none: "web-only", where: "channels" };
 
 export const BOT_TOOLS: Readonly<Record<`${FamilyName}/${string}`, BotTool>> = {
@@ -29,14 +30,16 @@ export const BOT_TOOLS: Readonly<Record<`${FamilyName}/${string}`, BotTool>> = {
   "arrange/arrange": GROUPS,
   "resources/pause": STUDIO,
   "resources/set_bot_servers": STUDIO,
+  "resources/set_bot_server_list": { tool: "propose_team_setup" },
   "resources/release_resource": SERVERS,
   "resources/withdraw_resource": SERVERS,
+  "audience/set_bot_audience": STUDIO,
   "choices/set_bot_app": STUDIO,
   "choices/set_bot_skill": STUDIO,
-  // By the conversation when 2026-12-27-89 opens them to a bot; until then botToolFor says nothing of them.
-  "connections/connect_bot": { tool: "app_settings" },
-  "connections/disconnect_bot": { tool: "app_settings" },
-  // By the conversation a bot does these with `agent_link`, not through these operations: they stay listed as not reached.
+  // A connection is asked for by a request (2026-12-27-89), whose yes is given only on the web.
+  "connections/connect_bot": { tool: "app_settings", own: "a request whose yes is given only on the web" },
+  "connections/disconnect_bot": { tool: "app_settings", own: "a request whose yes is given only on the web" },
+  // By the conversation a bot does these with `agent_link`, not through these operations.
   "agent-links/create_agent_link": LINKS,
   "agent-links/change_agent_link": LINKS,
   "agent-links/pause_agent_link": LINKS,
@@ -52,6 +55,7 @@ export const BOT_TOOLS: Readonly<Record<`${FamilyName}/${string}`, BotTool>> = {
   "channels/resume_link_starts": CHANNELS,
   "channels/release_starts": CHANNELS,
   "channels/set_channel_templates": CHANNELS,
+  "channels/add_contact": CHANNELS,
   "messenger-groups/activate_messenger_group": CHANNELS,
   "messenger-groups/change_messenger_group": CHANNELS,
   "messenger-groups/stop_messenger_group": CHANNELS,

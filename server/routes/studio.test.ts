@@ -5,6 +5,7 @@ import { VisibleSet, type VisibilityBot } from "../bot-visibility.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import "../server-line-packs.ts";
 import { StudioRefusal, type StudioOperations } from "../studio/apply.ts";
+import { createStudioHistory } from "../studio/history-reader.ts";
 import type { StudioMarks } from "../studio/marks.ts";
 import type { StudioDeps } from "../studio/view.ts";
 import { PASS, type RouteContext } from "./pass.ts";
@@ -13,7 +14,7 @@ import { createStudioRoutes } from "./studio.ts";
 const session = (more: object = {}) => ({ kind: "session", via: "cookie", session: { id: "s", userId: "lia", identityPerson: true, ...more }, principal: { permissions: new Set() } }) as unknown as RequestAuth;
 afterEach(() => { vi.restoreAllMocks(); });
 
-function setup(over: Partial<StudioDeps> = {}, operations: Partial<StudioOperations> = {}, marks: Partial<StudioMarks> = {}) {
+function setup(over: Partial<StudioDeps> = {}, operations: Partial<StudioOperations> = {}, marks: Partial<StudioMarks> = {}, history: (who?: unknown, ask?: { ids?: string[] }) => Promise<unknown> = async () => ({ rows: [] })) {
   const bots: (VisibilityBot & { name: string })[] = [{ id: "a", name: "Till", threadId: "t-a", visibility: "everyone" }];
   const deps: StudioDeps = {
     company: () => "Office", org: { view: () => ({ units: [] }) as never }, person: () => ({ id: "lia", name: "Lia" }),
@@ -26,7 +27,7 @@ function setup(over: Partial<StudioDeps> = {}, operations: Partial<StudioOperati
     ...over,
   };
   const routes = createStudioRoutes({
-    studio: deps, operations: operations as StudioOperations, marks: marks as StudioMarks, history: async () => ({ rows: [] }), linkTargets: async () => null, language: () => "pt-BR",
+    studio: deps, operations: operations as StudioOperations, marks: marks as StudioMarks, asks: { of: async (person) => [{ threadId: "t", requestId: person, reason: "", nodes: [], preview: null }] }, history: history as never, linkTargets: async () => null, language: () => "pt-BR",
     viewer: (auth) => ({ person: "p_lia", auth, visible: new VisibleSet(bots, [], { kind: "member", person: "p_lia", org: true }, undefined, { of: () => undefined, person: "p_lia", ownerActive: () => true }) }),
   });
   const get = async (auth: RequestAuth = session(), headers: Record<string, string> = {}, path = "/api/studio", method = "GET", sentBody: unknown = {}) => {
@@ -78,6 +79,11 @@ describe("GET /api/studio", () => {
     expect(new Set([whole, one, none].map(({ version }) => version)).size).toBe(3);
     for (const view of [whole, one, none]) expect(studioViewSchema.parse(view)).toEqual(view);
     expect((await get(session(), { "if-none-match": `"${one.version}"` }, "/api/studio?open=bot:a")).status).toBe(304);
+  });
+
+  it("tells what waits to the person of the session, and to no token", async () => {
+    expect(await setup().get(session(), {}, "/api/studio/asks")).toMatchObject({ status: 200, body: { asks: [{ requestId: "p_lia" }] } });
+    for (const auth of [session({ token: { scopes: [] } }), { kind: "turn" } as unknown as RequestAuth]) expect(await setup().get(auth, {}, "/api/studio/asks")).toMatchObject({ status: 403 });
   });
 
   it("refuses a script token and whoever is no person", async () => {
@@ -153,6 +159,35 @@ describe("GET /api/studio/marks/:id", () => {
 
   it("answers the mark with only the nodes the person sees now", async () => {
     expect(await ask("m1")).toMatchObject({ status: 200, body: { id: "m1", nodes: ["bot:a", STUDIO_ROOT], undo: { change: "c1" } } });
+  });
+
+  it("lets nothing of a node the person does not see out of the answer: no name, kind or id", async () => {
+    const hidden = { id: "m2", nodes: ["bot:gone", "unit:gone"], undo: { change: "c2" } };
+    const answer = await setup({}, {}, { get: () => hidden }).get(session(), {}, "/api/studio/marks/m2");
+    expect(answer.body).toEqual({ id: "m2", nodes: [], undo: { change: "c2" } });
+    expect(JSON.stringify(answer.body)).not.toContain("gone");
+  });
+
+  it("says it with the lines the history gives this person for that change, and nothing of the change otherwise", async () => {
+    const told = { ...kept, change: "c1", request: "turn-1" };
+    const rows: Record<string, object> = { c1: { id: "c1", lines: ["Pausou Conciliador."] } };
+    const get = (found: object) => setup({}, {}, { get: () => found as never }, async (_who?: unknown, ask?: { ids?: string[] }) => ({ rows: (ask?.ids ?? []).flatMap((id) => rows[id] ?? []) })).get(session(), {}, "/api/studio/marks/m1");
+    const answer = await get(told);
+    expect(answer.body).toEqual({ id: "m1", nodes: ["bot:a", STUDIO_ROOT], undo: { change: "c1" }, request: "turn-1", lines: ["Pausou Conciliador."] });
+    expect((await get({ ...told, change: "c7" })).body).not.toHaveProperty("lines");
+  });
+
+  it("says nothing in words of a node the person does not see, by the history's own reading", async () => {
+    const operations = [{ op: "pause", node: "bot:a", paused: true }, { op: "pause", node: "bot:gone", paused: true }];
+    const made = { id: "c1", at: 1, by: "u", via: "bot", botId: null, operations, undo: null, touched: [], undoneAt: null, undoneBy: null };
+    const changes = { page: () => [], find: (id: string) => (id === "c1" ? made : undefined) };
+    const read = createStudioHistory({
+      changes: changes as never, view: async () => ({ nodes: [{ id: "bot:a", name: "Cobrança" }], links: [], items: [] }) as never, groups: () => [],
+      linkEnded: () => false, gone: () => false, personName: () => "Lia", personId: () => "u", language: () => "pt-BR",
+    });
+    const answer = await setup({}, {}, { get: () => ({ ...kept, change: "c1" }) as never }, read as never).get(session(), {}, "/api/studio/marks/m1");
+    expect(answer.body).toMatchObject({ lines: ["Pausou Cobrança."] });
+    expect(JSON.stringify(answer.body)).not.toContain("gone");
   });
 
   it("answers 404 to a mark that is not theirs or is gone, and 403 to a script", async () => {

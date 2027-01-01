@@ -12,6 +12,7 @@ import type { LineActed, LineActionName, LineDetail, LineOperationView, LineView
 import { removeTempDir } from "./testing/cleanup.ts";
 import { coordinate } from "./testing/coordinate.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`./testing/fixtures/event-flows/format-1/${name}.json`, import.meta.url), "utf8")) as FlowDocument;
 const folder = mkdtempSync(join(tmpdir(), "dmz-lines-e2e-")), gate = join(folder, "finish"), mateGate = join(folder, "mate-finish"), routes = join(folder, "routes.json");
@@ -62,8 +63,8 @@ beforeAll(async () => {
   });
   owner = server.ownerCookie();
   [op, manager] = [server.cookieFor([]), server.cookieFor(["bots.manage"])];
-  bot = (await ok(owner, "POST", "/api/bots", { name: "Desk", visibility: "everyone" })).bot.id;
-  mate = (await ok(owner, "POST", "/api/bots", { name: "Scale", visibility: "everyone", modelSelection: { instanceId: "scale", model: "claude-sonnet-5-5" } })).bot.id;
+  bot = (await ok(owner, "POST", "/api/bots", withOnly({ name: "Desk", visibility: "everyone" }, "teamwork"))).bot.id;
+  mate = (await ok(owner, "POST", "/api/bots", withOnly({ name: "Scale", visibility: "everyone", modelSelection: { instanceId: "scale", model: "claude-sonnet-5-5" } }, "teamwork"))).bot.id;
   await coordinate((method, path, body) => ok(owner, method, path, body), bot, [bot, mate]);
   const { email } = (await ok(op, "GET", "/api/identity/me")).person;
   ({ key: opKey } = ((await ok(owner, "GET", "/api/team/people")).people as { key: string; email: string }[]).find((one) => one.email === email)!);

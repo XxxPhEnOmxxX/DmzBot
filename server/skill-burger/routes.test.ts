@@ -13,6 +13,8 @@ import { dispatchRoutes } from "../routes/table.ts";
 import { createSkillBurgerRoutes, type SkillBurgerRouteDeps } from "./routes.ts";
 import { createExecutors } from "./executors.ts";
 import { startRun } from "./runner.ts";
+import type { BurgerBot } from "./limits.ts";
+import { saveWorkflowSkill } from "./store.ts";
 
 const servers: Server[] = [];
 afterEach(async () => {
@@ -57,6 +59,41 @@ async function serve(extra: Partial<SkillBurgerRouteDeps> = {}, scopes: readonly
 
 const send = (method: string, body: unknown): RequestInit => ({ method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 const names = async (api: Awaited<ReturnType<typeof serve>>["api"]) => (await api("/api/skill-burgers")).body.skills.map((skill: { name: string }) => skill.name);
+
+const ana = (): BurgerBot => ({ name: "Ana", approval: "full", browser: true, limits: { off: ["teamwork"], scope: undefined, computer: true } });
+const handOff = { version: 1, summary: "Ask Kiwi", args: {}, steps: [{ id: "hand", label: "Ask Kiwi", kind: "delegate", tasks: [{ bot: { name: "Kiwi" }, message: "Check it" }] }] };
+const restore = (api: Awaited<ReturnType<typeof serve>>["api"], bot: string) => api("/api/skill-burgers", send("POST", { name: "ask-kiwi", workflow: handOff, botId: bot }));
+
+it.each([
+  ["edit", { bot: "Ana", steps: [{ step: "Ask Kiwi", needs: ["teamwork"] }] }],
+  ["chat", { bot: "Ana", steps: [{ step: "Ask Kiwi" }] }],
+] as const)("saves a burger its bot cannot run, and tells a person who may %s it", async (level, notRun) => {
+  const { api, bot } = await serve({ burgerBot: ana, levelOf: () => level }, ["client"]);
+  const saved = await restore(api, bot);
+  expect(saved.status).toBe(201);
+  expect(saved.body.notRun).toEqual(notRun);
+});
+
+const stoppedThenFixed: RunMessage[] = [
+  { id: "r1", role: "bot", kind: "activity", tool: { name: "mcp__agents__run_workflow", ok: false, input: "{}", output: "run-1 stopped" } },
+  call("m1", "GMAIL_SEND_EMAIL", { recipient_email: "priya@example.com", subject: "Invoice" }),
+  { id: "r2", role: "bot", kind: "activity", tool: { name: "mcp__agents__run_workflow", ok: true, input: "{}", output: "run-1 ok" } },
+];
+
+it.each([
+  ["edit", { bot: "Ana", steps: [{ step: "Ask Kiwi", needs: ["teamwork"] }] }],
+  ["view", { bot: "Ana", steps: [{ step: "Ask Kiwi" }] }],
+  ["none", undefined],
+] as const)("warns a fix by a saver whose level on the burger's bot is %s no further than that", async (level, notRun) => {
+  const { api, bot, root } = await serve({
+    burgerBot: ana, messages: () => stoppedThenFixed, actorOf: () => "p_saver",
+    levelOf: (_auth, botId) => (botId === "origin" ? level : "chat"),
+  }, ["client"]);
+  saveWorkflowSkill({ workflow: handOff, name: "ask-kiwi", origin: "origin", savedBy: "p_saver", botIds: [], root });
+  const fixed = await api("/api/skill-burgers/ask-kiwi/fix", send("POST", { runBotId: bot, threadId: "t1", run: "run-1", step: "hand" }));
+  expect(fixed.status).toBe(200);
+  expect(fixed.body.notRun).toEqual(notRun);
+});
 
 it("answers a skill name whose percent-encoding is malformed with not found", async () => {
   const { api } = await serve();

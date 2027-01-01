@@ -4,7 +4,7 @@ import { mcpServersForBot, useMcpServers } from "@/lib/mcp-servers";
 import { applyChange, previewChange, type GroupOperation } from "@/lib/studio/change-api";
 import { useStoreSelector } from "@/state/store-select";
 import type { StudioPreview } from "../../../../shared/studio";
-import { GROUP_MARKS, GROUP_MODES, WHOLE_READS, type GroupMark, type GroupMode, type MessengerGroupView, type MessengerView } from "../../../../shared/messengers";
+import { GROUP_MARKS, GROUP_MODES, type GroupMark, type GroupMode, type MessengerGroupView, type MessengerView } from "../../../../shared/messengers";
 import { TextField } from "../../TextField";
 import { NodeModal } from "../open/NodeModal";
 import { PreviewBody } from "../PreviewBody";
@@ -71,14 +71,12 @@ export function GroupDecisionModal({ channel, group, botName, changed, onClose }
         <p className={NOTE}>{t("studio.groups.first")}</p>
       </fieldset>}
     <fieldset className="mt-3"><legend className="font-semibold">{t("studio.groups.fact.mode")}</legend>
-      {GROUP_MODES.map((one) => {
-        const off = one !== "called" && !WHOLE_READS;
-        return <label key={one} className={ROW}>
-          <input type="radio" name="group-mode" className="mt-0.5" disabled={off} checked={mode === one} onChange={() => setMode(one)} />
-          <span>{t(`studio.groups.mode.${one}`)}<span className="block text-[12px] text-ink-secondary">{off ? t("studio.groups.notYet") : t(`studio.groups.does.${one}`)}</span></span>
-        </label>;
-      })}
+      {GROUP_MODES.map((one) => <label key={one} className={ROW}>
+        <input type="radio" name="group-mode" className="mt-0.5" checked={mode === one} onChange={() => setMode(one)} />
+        <span>{t(`studio.groups.mode.${one}`)}<span className="block text-[12px] text-ink-secondary">{t(`studio.groups.does.${one}`)}</span></span>
+      </label>)}
     </fieldset>
+    <ul className={`mt-3 list-disc ps-4 ${NOTE}`}>{(["warnBackups", "warnRepeat", "warnCommon"] as const).map((one) => <li key={one}>{t(`studio.groups.${one}`)}</li>)}</ul>
     {!group.hidden && chosen.map((bot, nth) => connectionsOf(bot).map((connection, at) => <fieldset key={keyOf(bot, connection)} className="mt-3">
       <legend className="font-semibold"><bdi>{t("studio.groups.connectionOf", { connection, bot: botName(bot) })}</bdi></legend>
       {(["none", ...GROUP_MARKS] as const).map((mark) => <label key={mark} className={ROW}>

@@ -13,7 +13,7 @@
 import type { ActionClass } from "../shared/action-class.ts";
 import { isConnectedAppsServer } from "../shared/own-apps.ts";
 import { isReadOnlyAction } from "../shared/connector-scopes.ts";
-import { actionTokens, connectorCallsIn, isOutboundTool, isReadOnlyTool } from "../shared/outbound.ts";
+import { actionTokens, connectorCallsIn, DELETE_WORDS, isOutboundTool, isReadOnlyTool } from "../shared/outbound.ts";
 
 type Answer = ActionClass | null;
 /** One class for every call of a tool, or one for each of its actions. */
@@ -87,7 +87,7 @@ const AGENTS: Record<string, Rule> = {
   }),
   // Links between agents (ADR 0023): making, accepting, widening and resuming give access (the class cannot tell a
   // narrowing limit apart); seeing and cutting ask nothing. A link's own yes is given in conversation, never on a card.
-  agent_link: by({ ...actions(null, "list", "refuse", "pause", "end"), ...actions("grant-access", "invite", "accept", "limit", "resume", "settings") }),
+  agent_link: by({ ...actions(null, "list", "refuse", "pause", "end"), ask_removal: "write", ...actions("grant-access", "invite", "accept", "limit", "resume", "settings") }),
   manage_room: by({ ...actions("write", "rename", "set_bulletin", "new_thread"), ...actions("grant-access", "create", "add_members", "remove_members", "set_members") }),
 };
 
@@ -153,7 +153,6 @@ function ownClass(rule: Rule, tool: string, args: unknown): Answer {
 
 /** Strongest first: what a batch gets. */
 const STRENGTH: readonly ActionClass[] = ["delete", "grant-access", "send-pay", "write"];
-const DELETE_WORDS = new Set(["DELETE", "REMOVE", "DESTROY", "PURGE", "TRASH", "ERASE", "DROP", "WIPE", "UNPUBLISH"]);
 const ACCESS_WORDS = new Set(["MEMBER", "MEMBERS", "PERMISSION", "PERMISSIONS", "ROLE", "ROLES", "ACCESS", "COLLABORATOR", "COLLABORATORS"]);
 const ACCESS_VERBS = new Set(["ADD", "REMOVE", "SET", "UPDATE", "CREATE", "DELETE"]);
 

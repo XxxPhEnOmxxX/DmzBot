@@ -12,6 +12,7 @@ const STEP_BESIDE: Record<string, string> = {
   "chat.goals.loadFailed": "a Try again button beside it",
   "chat.handoffExchange.failed": "a Try again button under it",
   "computer.preview.cantConnect": "the problem and a retry button follow it",
+  "automations.mandate.writeOutside.toolsFailed": "a Try again button beside it",
   "common.loadFailed": "a Try again button beside it",
   "studio.links.askersFailed": "a Try again button beside it",
   "teamFiles.loadFailed": "a Try again button under it",
@@ -75,5 +76,13 @@ describe("the Portuguese voice (docs/localization-pt-br.md)", () => {
     for (const good of ["Não foi possível copiar", "Não foi possível salvar esta foto. Tente novamente.", "Não foi possível abrir: {reason}."]) expect(deadEnd(good), good).toBe(false);
     for (const bad of ["Troque o motor", "Computador emprestado", "Falha ao salvar", "Pronto!", "Vamos estar enviando"]) expect(bannedIn(bad), bad).not.toEqual([]);
     for (const good of ["Compartilhar este computador", "O bot vai enviar", "Definir a cor"]) expect(bannedIn(good), good).toEqual([]);
+  });
+});
+
+describe("what the Studio says about a bot's skill", () => {
+  it("calls it what the screen's list calls it", () => {
+    const keys = Object.keys(portuguese).filter((key) => /^server\.studio\.(impact\.skill$|skills\.|refused\.unread$|history\.skillsChanged$)/.test(key));
+    expect(keys.length).toBeGreaterThanOrEqual(5);
+    expect(keys.filter((key) => /\bskills?\b/i.test(prose(portuguese[key]!)))).toEqual([]);
   });
 });

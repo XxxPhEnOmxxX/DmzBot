@@ -216,13 +216,26 @@ describe("what a bot says first in a group", () => {
     expect(gate(null).mayLeave(said).ok).toBe(true);
     expect(gate({ why: "paced", at: 9 }).mayLeave(said)).toEqual({ ok: false, why: "paced", at: 9 });
     expect(gate({ why: "no-permission", at: null }).mayLeave(said)).toEqual({ ok: false, why: "no-permission" });
-    expect(gate({ why: "no-permission", at: null }).mayLeave({ ...said, message: "presentation" }).ok).toBe(true);
+    expect(gate({ why: "no-permission", at: null }).mayLeave({ ...said, message: "presentation-acts" }).ok).toBe(true);
   });
 
   it("does not say it reads where it was since told to answer only who calls", () => {
     const box = fixture({ kind: "group", permissions: ["groups"] });
     expect(box.mayLeave({ ...said, message: "presentation" })).toEqual({ ok: false, why: "no-permission" });
+    expect(box.mayLeave({ ...said, message: "presentation-acts" })).toEqual({ ok: false, why: "no-permission" });
     expect(box.mayLeave({ ...said, message: undefined }).ok, "what else the server says there still goes").toBe(true);
+  });
+
+  it("says there only the presentation of the mode the group is in now", () => {
+    const box = fixture({ kind: "group", permissions: ["groups"] });
+    for (const [mode, mine, other] of [["follows", "presentation", "presentation-acts"], ["acts", "presentation-acts", "presentation"]] as const) {
+      const gate = createGate({
+        startWaits: () => null, uses: () => true, store: box.store, blocks: createBlocks(box.store, () => "org/one"), service: () => ({ space: "one", can: PROFILES.free }), accountBefore: () => false, personOf: () => null,
+        groups: { standing: () => ({ is: "active", mode, bots: ["orders"], readsSince: null }) }, messengers: { channel: () => ({ id: "c", on: true } as MessengerChannel), linkFor: () => box.now.link },
+      });
+      expect(gate.mayLeave({ ...said, message: mine }).ok, mode).toBe(true);
+      expect(gate.mayLeave({ ...said, message: other }), mode).toEqual({ ok: false, why: "no-permission" });
+    }
   });
 });
 

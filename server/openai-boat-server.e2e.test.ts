@@ -1,3 +1,4 @@
+import { withOnly } from "./testing/bot-with-everything.ts";
 import { createServer } from "node:http";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
@@ -74,7 +75,7 @@ it("on a server, keeps the selected API model for direct, group and scheduled Bo
   const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url], { env: fixture.auth!.env }) as Promise<any>;
   try {
     await api("PATCH", "/api/config", { openaiCompat: { key: "synthetic-model-key", url: origin + "/v1", model: "other-default" } });
-    const { bot } = await control(["new-bot", "--connect", "computer", "--name", "Boat API fixture"]);
+    const { bot } = await api("POST", "/api/bots", withOnly({ name: "Boat API fixture" }, "computer"));
     await control(["set-model", "--bot", bot.id, "--instance", "openaiCompat", "--model", "chosen-vision-model"]);
     // On Ask, so each computer call stops on its card.
     await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud", browser: false, approvalMode: "ask" });
@@ -82,7 +83,7 @@ it("on a server, keeps the selected API model for direct, group and scheduled Bo
     for (const scenario of ["direct", "held", "group"]) {
       if (scenario === "group") ({ group } = await api("POST", "/api/groups", { name: "Boat fixture room", memberIds: [bot.id], setup: { bulletin: "", defaultResponder: { kind: "member", botId: bot.id } } }));
       const before = requests.length;
-      const destination = scenario === "group" ? ["--channel", group.id, "--task", group.threadId] : ["--bot", bot.id, "--task", bot.activeTaskId];
+      const destination = scenario === "group" ? ["--channel", group.id, "--task", group.threadId] : ["--bot", bot.id, "--task", bot.threadId];
       await control([scenario === "group" ? "send-channel" : "send", ...destination, "--text", "Inspect the assigned cloud desktop."]);
       const waiting = await control(["wait", ...destination, "--timeout", "20"]);
       expect(waiting.status, JSON.stringify({ scenario, waiting })).toBe("needs-user");
@@ -92,7 +93,7 @@ it("on a server, keeps the selected API model for direct, group and scheduled Bo
       expect(card?.requestId).toBeTruthy();
       const commandsBefore = commands.length;
       if (scenario === "held") await api("POST", `/api/bots/${bot.id}/computer/control`, { action: "take" });
-      await api("POST", `/api/threads/${scenario === "group" ? group.threadId : bot.activeTaskId}/respond`, { requestId: card.requestId, behavior: "allow" });
+      await api("POST", `/api/threads/${scenario === "group" ? group.threadId : bot.threadId}/respond`, { requestId: card.requestId, behavior: "allow" });
       if (scenario === "held") {
         await new Promise(resolve => setTimeout(resolve, 1_000));
         expect(commands).toHaveLength(commandsBefore);

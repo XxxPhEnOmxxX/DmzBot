@@ -35,7 +35,7 @@ const gina: Who = { id: "gina", sees: ["unit:tax", "bot:desk", `person:${personK
 
 const did = (operations: StoredOperation[], more: Partial<NewChange> = {}) =>
   changes.recordChange({ by: "boss", via: "screen", operations, undo: operations, orgVersion: 1, touched: [{ key: "x", after: 1 }], ...more });
-const read = (who: Who, ask: { node?: string; before?: string } = {}) => history().read(reader(who), ask);
+const read = (who: Who, ask: { node?: string; before?: string; ids?: string[] } = {}) => history().read(reader(who), ask);
 const lines = (who: Who) => read(who).rows.flatMap((row) => row.lines);
 
 describe("the history of changes", () => {
@@ -77,6 +77,13 @@ describe("the history of changes", () => {
     expect(lines(boss)).toEqual(["Paused Caixa.", "Changed the apps of Caixa."]);
   });
 
+  it("gives, of the ids asked for, only the rows the person reads, however old", () => {
+    const first = did([{ op: "pause", node: "bot:till", paused: true }]), hidden = did([{ op: "activate_unit", group: "pay" }]);
+    for (let n = 0; n <= PAGE; n++) did([{ op: "activate_unit", group: "tax" }]);
+    expect(read(boss, { ids: [first, "nothing"] }).rows.map(({ id }) => id)).toEqual([first]);
+    expect(read(gina, { ids: [hidden] })).toEqual({ rows: [] });
+  });
+
   it("names the people of a group only to who reads them there", () => {
     did([{ op: "add_person", group: "tax", person: "ze", role: "member" }]);
     expect(lines(gina)).toEqual(['Put Zé in "Fiscal".']);
@@ -106,7 +113,59 @@ describe("the history of changes", () => {
     gone = new Set(["bot:old"]);
     did([{ op: "move_bot", bot: "old", group: "tax", subgroups: false }]);
     expect(lines(boss)).toEqual(['Moved a deleted bot to "Fiscal".']);
+    expect(lines({ ...gina, manages: [] })).toEqual([]);
+  });
+
+  it("keeps the line of a deleted bot for who answers for a group that change touched, and for no one else", () => {
+    gone = new Set(["bot:old"]);
+    did([{ op: "move_bot", bot: "old", group: "tax", subgroups: false }]);
+    did([{ op: "move_bot", bot: "old", group: "none", subgroups: false }], { undo: [{ op: "move_bot", bot: "old", group: "tax" }] });
+    did([{ op: "set_coordinator", group: "tax", bot: "old" }]);
+    expect(lines(gina)).toEqual(['a deleted bot now coordinates "Fiscal".', "Took a deleted bot out of its group.", 'Moved a deleted bot to "Fiscal".']);
+    expect(lines({ ...gina, manages: [] })).toEqual([]);
+    expect(lines({ ...gina, manages: ["pay"] })).toEqual([]);
+  });
+
+  it("tells nothing of another group, nor what only the author reads of a deleted bot, to who answers for a group", () => {
+    gone = new Set(["bot:old"]);
+    did([{ op: "move_bot", bot: "old", group: "pay", subgroups: false }], { undo: [{ op: "move_bot", bot: "old", group: "tax" }] });
+    did([{ op: "set_coordinator", group: "pay", bot: "old" }]);
+    did([{ op: "set_bot_app", bot: "old", app: "mail", blocked: true }]);
+    did([{ op: "pause", node: "bot:old", paused: true }]);
     expect(lines(gina)).toEqual([]);
+  });
+
+  it("keeps a deleted bot's place only where it moves or coordinates: not in a release or in a link", () => {
+    gone = new Set(["bot:old"]);
+    did([{ op: "release_resource", family: "mcp", name: "notas", node: "bot:old" }]);
+    did([{ op: "create_agent_link", link: "l1", from: { kind: "group", id: "tax" }, to: { kind: "bot", id: "old" } }]);
+    expect(lines({ ...gina, may: ["connectors.manage", "bots.manage"], links: { l1: "ended" as const } })).toEqual([]);
+  });
+
+  it("keeps no place for a group that is gone, to who answered for where the bot came from", () => {
+    gone = new Set(["unit:pay"]);
+    did([{ op: "move_bot", bot: "desk", group: "pay", subgroups: false }], { undo: [{ op: "move_bot", bot: "desk", group: "tax" }] });
+    expect(lines(gina)).toEqual([]);
+  });
+
+  it("offers no undo of a line that names a deleted bot: it could only refuse", () => {
+    gone = new Set(["bot:old"]);
+    did([{ op: "move_bot", bot: "old", group: "tax", subgroups: false }]);
+    for (const who of [gina, boss]) expect(read(who).rows[0]).toMatchObject({ undoable: false });
+  });
+
+  // Some of them still undo (studio-history.e2e.test.ts): only a deleted bot takes the button away.
+  it("keeps the undo of a line that names a group that is gone", () => {
+    gone = new Set(["unit:pay"]);
+    did([{ op: "activate_unit", group: "pay" }]);
+    // An archived group is on no screen.
+    expect(read({ ...boss, sees: ["unit:tax"] }).rows[0]).toMatchObject({ lines: ["Activated the group an archived group."], undoable: true });
+  });
+
+  it("offers no undo of a release taken back from a group archived since: it could only refuse", () => {
+    gone = new Set(["unit:pay"]);
+    did([{ op: "withdraw_resource", family: "mcp", name: "notas", node: "unit:pay" }]);
+    expect(read({ ...boss, sees: ["unit:tax"] }).rows[0]).toMatchObject({ lines: ["Withdrew notas from an archived group."], undoable: false });
   });
 
   it("hides who did and undid it from who does not see them", () => {

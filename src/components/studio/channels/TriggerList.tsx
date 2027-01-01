@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { codeText } from "@/lib/automation-activity";
 import { triggerWaits, triggerWhen } from "@/lib/channel-triggers";
-import { t } from "@/lib/i18n";
+import { intlLocale, t } from "@/lib/i18n";
 import type { TriggerOperation } from "@/lib/studio/change-api";
 import type { MessengerLinkView, MessengerTriggerView, MessengerView } from "../../../../shared/messengers";
 import type { StudioView } from "../../../../shared/studio";
@@ -22,6 +22,12 @@ export interface TriggerListProps {
 }
 
 const SMALL = "ui-button ui-button-sm touch:min-h-10";
+
+/** Why its work no longer speaks in a group, and since when; never the name of what was seen. */
+function silence({ at, saw, all }: NonNullable<MessengerTriggerView["silent"]>): string {
+  const said = { when: new Date(at).toLocaleString(intlLocale(), { dateStyle: "short", timeStyle: "short" }), why: t(`studio.channels.trigger.saw.${saw}`) };
+  return t(all ? "studio.channels.trigger.silent.all" : "studio.channels.trigger.silent.some", said);
+}
 
 export function TriggerList({ channel, link, view, hold, changed }: TriggerListProps) {
   /** The one just taken over, whose new responsible is asked what it may do alone. */
@@ -57,9 +63,11 @@ export function TriggerList({ channel, link, view, hold, changed }: TriggerListP
         note={<>
           {triggerWhen({ view: one, channelName: channel.name, channelId: channel.id })}<br />
           {paused && why ? why : `${t(`studio.channels.trigger.state.${one.state}`)}${why ? `: ${why}` : ""}`}
-          {one.day > 0 && ` · ${t("studio.channels.trigger.day", { count: one.day })}`}
+          {one.day > 0 && ` · ${t(`studio.channels.trigger.day.${one.day === 1 ? "one" : "other"}`, { count: one.day })}`}
           {one.dropped > 0 && ` · ${t("studio.channels.trigger.dropped", { count: one.dropped })}`}
           {one.responsible !== null && <><br />{t("automations.channel.responsible", { name: one.responsible })}</>}
+          {one.hiddenResponsible && <><br />{t("automations.channel.responsibleAPerson")}</>}
+          {one.silent && <><br />{silence(one.silent)}</>}
         </>}
         toggle={toggles ? { on: running, busy, label: t(`studio.channels.trigger.${running ? "turnOffOf" : "turnOnOf"}`, { name: one.name }), onClick: () => void turn(one, !running) } : undefined}
         below={<>

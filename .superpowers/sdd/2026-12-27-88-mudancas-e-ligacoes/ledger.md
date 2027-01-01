@@ -109,8 +109,119 @@ Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: es
   - **Novidades em relação ao protótipo, para o usuário:** o ponto de puxar também em grupo e pessoa; os termos na prévia (o que pode, rodadas, dias, todos os bots, nos dois sentidos); o motivo sob cada destino recusado no menu; os textos de carregando, falha e sem destino; o botão “⋯” nas linhas da lista (a lista não tinha menu).
   - **Limite:** os destinos custam uma prévia por nó. Com centenas de bots, a resposta demora.
 
+- **T13 e T14 — recado e limite entre bots pessoais (2026-12-29).** Impacto visual **D1**: uma linha na caixa de entrada e o cartão de escolha que já existe; uma frase nova de estado na lista de ligações.
+  - Recado: `server/agent-links/note.ts` (regra) e `server/host/link-notes.ts` (lembrete, cartão, limpeza). Sai pelo envio de um aviso (`coordinate_bots` com `reply: "none"`) antes do coordenador: sem turno e sem registro de execução.
+  - **Onde fica:** a conversa do dono é a caixa de entrada dele (`personInbox.deliver`); apagar essa conversa tira a linha, o trecho em `person-inbox.json` e o lembrete, e nada é apagado se eles não puderem sair.
+  - **Hora:** campo novo `remind_at` em `coordinate_bots` (ISO 8601 com deslocamento). Um lembrete, sem o texto; não sai se o dono escreveu ali, respondeu o cartão ou marcou como feito.
+  - **Tarefa:** o cartão “Abrir como tarefa?” só com `features.singleLine`; o sim abre a demanda com o bot da caixa de entrada. O título é o texto do recado sem o nome de quem pediu, e **a demanda fica** depois de apagada a conversa, como a demanda que vive em outra (2026-12-28-05): é trabalho que o dono aceitou.
+  - Entre bots pessoais (U5): `allowedBetween` em `policy.ts`; quem grava (`links.ts`, ferramenta, Studio) recusa o resto, e quem usa (`coveringLink`, `turn.ts`) só deixa o que sobra. Ligação sem nada que sobre aparece pausada (`personal`). Reduzir uma ligação antiga segue livre.
+  - A ligação feita pela conversa entre bots pessoais nasce com `notify` (antes `ask`).
+  - **A prévia do mapa** ainda oferece as três capacidades nos termos; escolher uma que não vale responde com a frase da recusa. Hoje o mapa não cria ligação entre pessoas (chega na T12).
+  - **Função que sai, testes que mudaram de expectativa:** `links.test.ts` (quem não detém o app, alargar o que se pode), `tool.test.ts` (as seções que liberavam apps, escrita, exclusão, eventos e arquivos passam ao par bot compartilhado → pessoa). Nos de ponta a ponta (`agent-links`, `-apps`, `-story-a`), quem pede onde há liberação passa a ser um bot compartilhado; o convite entre pessoas que pergunta diz `can: ["ask"]`.
 - **T15 — ler o histórico (2026-12-29, exec-85b).** Impacto visual **D0**: nenhuma tela. `GET /api/studio/changes?node=&before=`, 30 linhas por página, pela ordem em que as mudanças foram gravadas.
   - **Quem vê (decisão do Chefe por delegação, sobre a U6):** cada operação só é contada se a pessoa vê hoje todos os nós que ela nomeia e pode ler aquele tipo de mudança; mudança sem operação assim não sai, nem autor, nem hora, nem contagem. “Algo que você não vê” nunca é emitido aqui. Nó que sumiu de vez (“um bot apagado”) só para quem fez a mudança ou tem `org.manage`.
   - **De onde sai o que a pessoa vê:** da própria leitura do Studio (`server/studio/history-reader.ts`): nós, linhas e itens. Pessoas de um grupo, só a quem o gerencia; concessões de recurso, só com `connectors.manage`, também ao autor; configuração de bot, mapa, canais e gatilhos, só ao autor.
   - **Limites:** ligação encerrada aparece só a quem a mudou ou tem `bots.manage`, não ao dono de uma ponta; mudança em grupo ou bot que a pessoa deixou de ver some também para quem a fez; `undoable` não confere se algo mudou depois, o que a prévia do desfazer diz.
   - Vermelho lido antes do código: o leitor e a rota. Barreiras provadas por retirada: nó não visto, mudança sem operação visível, nó apagado.
+- **Grupo A — T13, T14 e ajustes da T11 sobre a base da 89 (2026-12-31, exec-88a).** Impacto visual **D1**, o já descrito acima; nada novo na tela.
+  - Junção de `origin/mudanca/2026-12-27-88` (e1d85f98af). O envio do recado saiu do `index.ts` para `handOff` em `server/host/link-notes.ts`; o `index.ts` fica com o tamanho da base.
+  - **`teamwork`:** quem pede precisa da conexão “Trabalho entre bots” (89). Sem ela, avisar e perguntar respondem 403; provado em `agent-links-notes.e2e` com um bot pessoal desconectado, e por retirada da barreira do turno. Os bots compartilhados que pedem nos e2e passaram a ter a conexão.
+  - **Quem responde não usa memória, app nem arquivo** (base da 89): o caso que já existia segue verde, e há um novo com uma ligação antiga entre duas pessoas que ainda nomeia memória e arquivo. Retirada a barreira no uso (`personalPair`), o diário da pessoa perguntada entra no prompt e o teste cai.
+  - A decisão 6 do preparo (a ligação dizer por que o bot sem `teamwork` não envia e oferecer “conectar”) não é deste grupo e não foi feita.
+- **Grupo A, revisão (2026-12-31, exec-rev3; decisões do Chefe pela delegação de 31/12).** Ponta final da 89 juntada (6b6826a65f).
+  - **Obrigatório:** o cartão do recado não era respondido por rota nenhuma, porque a cadeia do `answerOrgCard` parava na promessa do mensageiro. `linkTurns.notes.answer` passou para antes; e2e responde o cartão pelas duas rotas, “abrir” e “agora não” (vermelho antes).
+  - **Procedência da tarefa:** `runDemand` aceita do servidor a conversa de onde o texto veio (`demand_heard`); provado no e2e e por retirada.
+  - **Texto na tarefa:** fica depois de apagada a conversa da caixa; “apaga apaga” vale para conversa e linha da caixa. Dito na spec.
+  - **Rodada e lembrete:** a rodada só é gasta quando o recado chega; ligação encerrada ou pausada não lembra.
+  - **“Nenhum byte sobra”:** o e2e procura também as formas que dizem quem mandou; o nome sozinho é da própria pessoa que mandou e fica nos registros dela.
+
+- **T16 — o cartão dos grupos leva à linha do histórico (2026-12-31, exec-88c).** Impacto visual **D1**. PARCIAL: o cartão da ferramenta `studio` fica para a entrega seguinte.
+  - Passado o prazo, a recusa do desfazer que devolve acesso marca o cartão (`orgRequest.undoLate`), e o cartão passa a ter “Abrir no histórico”, que abre a visão Histórico na linha da mudança. A visão larga o filtro do nó, procura a linha em até dez páginas e não mostra nada que a leitura do histórico não mostre: linha que a pessoa não lê fica de fora, e a lista aparece como está.
+  - `history.set(false)` depois da junção com a 87: `useConfigAsk` e `onSetting` passam por `toMap()`; o primeiro tem teste (`StudioPage.dom.test.ts`).
+  - **Decisão do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”): textos aprovados (frase de `server.org.undoLate` e o botão `approval.applied.openHistory`); os dois cartões ganham o botão, em duas entregas, o de `studio` depois da T13 da 91.
+  - **Decisão do Chefe por delegação de 31/12** (mesma citação): o cartão atrasado não mostra “Desfazer”, só “Abrir no histórico” e “Detalhes”; botão que só sabe recusar não fica na tela. O Studio não tem porta de permissão (`/api/studio/changes` é de todos), então não há quem veja o cartão e não abra o Histórico.
+  - **Cartão da ferramenta `studio` (2026-12-31):** passado o prazo, a mesma regra: marca `studioRequest.undoLate`, o botão “Desfazer” sai, entra “Abrir no histórico”, e a recusa usa `server.org.undoLate` (a frase `server.studio.undoLate` saiu dos catálogos). Vem da revisão da decisão 13 da 91 (anotado 1) e depende da 88 e da 91 juntas.
+
+
+## T12a — regras do servidor da ligação da administração (2026-12-30, exec-85b)
+
+- **Como se pede:** `agentLinks().request` com `administration: true`. Só vale quando quem pede não concede pelo destino; sem o campo, ser administrador não basta (U1).
+- **O que grava:** `origin: administration`, `madeBy` e `readerId`. O esquema exige `granted_by` em ligação ativa, então `grantedBy` guarda o administrador; todo leitor de conversa, ferramenta recusada e responsável passou a usar `linkReader`.
+- **Quem age:** só quem tem `bots.manage` pausa, retoma, muda, assume e encerra; dono recusa com `administration` (U4). Nada se libera, nem ao ampliar.
+- **Setor como destino** — decisão do Chefe por delegação, revisável pelo usuário. Base: spec, seção “Ligação da administração” (a conversa que atende é do dono do destino; o administrador nunca lê pedido, resposta nem ferramenta recusada). Emenda escrita na mesma seção.
+- **Pergunta aberta ao usuário (vai no relatório):** a leitura da ligação da administração entre setores é a dos responsáveis, como fixado acima?
+
+
+## T12a — verificada (2026-12-31, exec-88a)
+
+- Sobre `f914e4794b` (grupo A e 89). Impacto visual **D0**.
+- **Conserto de isolamento:** a lista de ligações dava ao novo leitor de uma ligação da administração o id e a data da conversa do leitor anterior (a última usada). Agora só conta a conversa aberta para quem lê hoje (`host/agent-link-view.ts`; uma linha no `index.ts`, cedida pelo Chefe). Vermelho lido antes do código.
+- **Barreiras provadas por retirada:** `linkReader` na visão e no turno; dono não pausa, não encerra, não muda; leitor nunca é quem criou; só os termos a quem só administra; pedidos do bot compartilhado; ações só ao administrador (a retirada não derrubava teste nenhum: caso novo em `administration.test.ts`); nada se libera ao criar nem ao mudar; criar exige `bots.manage`; conversa do leitor anterior não é reaproveitada nem listada.
+- Falta: T12b (aviso ao dono e ao leitor, pedido de retirada, `agent_link`) e T12c (operações do Studio, tela, e2e de leitura).
+
+- **T17 — soltar ferramenta sobre um bot e conexão que falta (2026-12-31, exec-88d).** Impacto visual **D2** (mesmo arraste; uma linha a mais na lista do que falta).
+  - **Decisão do usuário, 31/12** (“Todas recomendações”): preparo decisão 3, soltar sobre um bot é `release_resource` no nó do bot (spec P10 e plano emendados); decisão 4, “conexão que falta” é item de `group-missing` a partir dos pedidos abertos, só a quem gerencia o grupo e só de bot que ele vê.
+  - **Decisão do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”): marca por `org-setup-host` e `studio-host` (commits isolados); textos “{bot} está sem uma conexão que pediu” / “{bot} is missing a connection it asked for”, botão “Abrir a ficha” / “Open its card”, linha do servidor “{group}: {bot} está sem uma conexão que pediu.” / “{group}: {bot} is missing a connection it asked for.”. Não diz qual conexão. Uma linha por bot.
+  - A regra de quem é contado fica em `server/studio/unconnected.ts`; barreiras (gerenciar, ver, marca da página) provadas por retirada.
+  - A recusa `tool-to-bot` e o texto dela saíram.
+
+## T12b — aviso, pedido de retirada e conversa do leitor anterior (2026-12-31, exec-88a)
+
+Impacto visual **D1** (textos na caixa de entrada). Decisões do Chefe por delegação de 31/12 (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”):
+
+- Retirada: ação nova `ask_removal` em `agent_link`; `end` segue recusando com o motivo (U4). Só por um lado da ligação ou o leitor, pelo bot próprio ou um bot da ligação; pede e não muda nada. Um pedido aberto por ligação: `claimNotice` com a ligação e `updatedAt`, sem coluna. Vai a quem a criou, se ainda administra, ou a outro administrador.
+- Textos aprovados (`server.links.news.administered`, `administeredOwn`, `administeredGroup`, `administeredGroups`, `removalAsked`). “Seu bot”, a palavra de tela do produto; as chaves antigas de ligação que dizem “seu agente” ficam, como achado de vocabulário para o relatório.
+- Mudança, pausa e fim feitos por quem administra avisam os dois lados.
+- Conversa do leitor anterior: a spec só diz que fica com quem a tinha. Fica para ler; uma recusa ali não conta na ligação nem avisa o novo leitor.
+- **Limite:** grupo que pede a uma pessoa, pela administração: o lado que pede não recebe aviso (não há texto aprovado; o aviso da spec é ao dono do destino).
+- **Para a T12c:** pelo `agent_link`, numa ligação da administração, o que só estreita continua; ampliar, assumir e retomar passam a ser recusados e mandam fazer no mapa, onde há a prévia com o sim (spec, “Quem pode ligar o quê”, a emendar com essa linha). Entra junto com a T12c, para o administrador não ficar sem caminho. Texto: “Isso amplia uma ligação feita pela administração: faça no mapa, onde você vê o que muda antes de confirmar”.
+
+## T12b — conserto depois da revisão (2026-12-31, exec-88a)
+
+- Revisão da exec-rev3, dois itens e um limite (`revisao-88-t12b.md`). Vermelho lido antes: 3 casos do caminho do bot e 2 da porta do mandato.
+- **Pelo bot:** mudança, pausa, retomada e fim de uma ligação da administração avisam os dois lados, em nome de quem administra, como pela tela.
+- **Porta do mandato:** a conversa do leitor anterior continua recusada, mas nada dela é gravado na ligação (`LinkWork.silent`). Retiradas: cada uma das três portas (turno, uso de app, mandato) derruba o teste dela.
+- **Grupo que pede a uma pessoa ou bot:** quem responde pelo grupo que pede é avisado. Texto aprovado pelo Chefe: “texto do item 3 APROVADO, pt e en como você mandou”.
+- **Quem é nomeado** — Chefe: “APROVADO — "A administração"/"The administration", "uma pessoa"/"a person", "um bot"/"a bot" […] regra de quem vê: person-sight.ts para pessoa, o "sees" do agent_link para bot” e “o aviso não pode esconder de um lado o que a lista do agent_link já mostra a esse mesmo lado”. Como a lista nomeia sempre as duas pontas, o aviso também; só o administrador e quem pede a retirada saem sem nome para quem não os encontra no mapa. Por isso “um bot” não entrou no catálogo.
+
+## Bot apagado no Histórico (2026-12-31, exec-88c)
+
+- **Decisão do usuário, 31/12** (“Todas recomendações”), preparo decisão 1: “Somar o responsável do grupo tocado pela mudança, lendo “um bot apagado”: a spec (U6) lhe dá as mudanças dos grupos que gerencia, e hoje ele perde a linha quando o bot é apagado. Não vaza nome. Amplia leitura: é do usuário.”
+- Vale para as operações que nomeiam o bot sob a estrutura (`move_bot`, `set_coordinator`); o que só o autor lê do bot continua só dele. Outro grupo que a pessoa não vê continua fora. Vermelho lido antes do código.
+
+## T12c — operações do Studio, mapa e janela Ligações (2026-12-31, exec-88a)
+
+- **Mapa:** pessoas viram destino só para quem administra e só como ligação da administração; a linha entre setores pede pela administração primeiro (a permissão sozinha não conta como responder). Entre pessoas começa em avisar e não oferece “pedir trabalho” (G22). Desfazer o fim de uma ligação da administração recria como da administração.
+- **Escolha (G24):** só quando a linha sai do nó da própria pessoa; começa em “Pedir”, que abre a conversa e não grava.
+- **Caminho de ampliar, assumir e retomar** — Chefe, decisão 1 (a): “o caminho é a janela "Ligações" (aberta do nó da empresa). Entra ali "Assumir", só quando quem criou perdeu a permissão e só a quem administra.” Condições: confirmação que diz o que muda; “Assumir” provado por retirada; componentes que a janela já usa.
+- **Textos** — Chefe aprovou T1 a T6 e C1 a C3 (“textos C1, C2 e C3 da janela Ligações APROVADOS como vieram”; no C2, o prazo só quando mudou, no singular com 1 dia).
+- **Delegação de 31/12 (L1)** — Chefe: “"Assumir" também quando a ligação parou porque quem LÊ deixou de responder pelo setor [...] a confirmação tem de dizer QUEM passa a ler (nome, se quem confirma pode vê-lo; senão "quem responde por {to}")”.
+- **Delegação de 31/12 (L2)** — Chefe: “o bot do administrador alcança as ligações de origem administração para pausar, reduzir e encerrar (só os três verbos que ESTREITAM [...])”. Para ter o id, `list` passa a mostrá-las a quem administra, só pelos termos.
+
+- **C1 e A1 da revisão (exec-rev2):** testes prendem que só `move_bot` e `set_coordinator` guardam o lugar do bot apagado (e só de bot); linha que nomeia bot apagado não oferece desfazer. Retiradas lidas.
+
+- **Desfazer com grupo arquivado (2026-12-31, exec-88c; decisões do Chefe pela delegação de 31/12).** Desfazer a retirada de uma liberação recusa como liberar (a linha não oferece “Desfazer”); desfazer a pausa de uma ligação com ponta arquivada recusa com o motivo, em vez de responder que desfez. Limites conhecidos, para o relatório: mudar ou retomar essa ligação direto continua aceito (não dá acesso); a linha de uma ligação viva com grupo arquivado não aparece no Histórico, e o desfazer só existe pela API. Vermelho lido antes.
+
+## T18 — fecho, parte sem a T12c (2026-12-31, exec-88c)
+
+- Relatório, registro, cabeçalhos da spec e do plano, charter de Servidor e conversas e tabela de decisões, conferidos por leitura sobre fa64b3741c. Nenhum teste de produto rodado.
+- **Achado:** o cartão atrasado da ferramenta `studio` (6b470e9da0, c192e03c5d, 548d9b972a) não está em `mudanca/2026-12-27-88` nem em `integracao/2026-12-30`.
+- **Falta:** T12c no relatório, charters e ajuda; rodada no Chrome; ledger final; avisar a 99.
+
+- **Textos aprovados depois (31/12, Chefe):** a variante do C1 quando outra pessoa passa a ler (“{reader} passa a ler o que passa”, com “Quem responde por {to}” para quem não a vê) e a linha da ligação parada sem quem leia. Em inglês a linha diz “someone responsible” (o guarda recusa “responsible” como substantivo) e a conexão chama-se “Work between bots”, como no catálogo.
+- Verificação sobre 5ee39ed6af: focados 126 arquivos/2003, conjunto fixo 65/554 (3 todo), tipos de servidor e web sem erro, i18n, contraste, contexto e oxlint sem erro.
+- **Conserto da revisão (exec-rev3, 31/12):** rodadas comparadas pelo que vale (o da ligação, ou o da instalação): acima disso é ampliar, pelo bot de quem administra, pelo lado que pede numa combinada e na prévia do Studio.
+
+## T18 — fecho com a T12c (2026-12-31, exec-88c)
+
+- Sobre `33d763ac1b`, que traz L1 (assumir quando quem lê saiu), L2 (o bot de quem administra reduz, pausa e encerra), o conserto das rodadas pela conversa (acima do padrão da instalação é ampliar) e o desfazer com grupo arquivado, descritos acima.
+- **Rodada no Chrome** (servidor isolado, motor falso, quem administra, pt-BR, Midnight e Daylight, 1440 e 360): janela “Ligações” de ponta a ponta, desfazer pelo Histórico e marca no mapa (visão Ligações, modo avançado). Chrome fechado em `finally`, nenhum processo restante (`pgrep`). Os outros dois papéis e o inglês não foram percorridos.
+- **Achado, resolvido:** ligação pausada à mão e sem quem leia: “Assumir” não tira a pausa, e a confirmação dizia que volta a poder mandar.
+  - **Decisão (31/12, por delegação, “88 T12c, assumir uma ligação pausada à mão”):** “assumir não desfaz a pausa que alguém pôs; a confirmação diz "Você passa a responder por ela. Ela continua pausada até você retomar." (antes prometia que o bot voltava a poder mandar, e a ligação seguia pausada).”
+  - Código em `cd679caa9a` (`AgentLinksList.tsx`, chaves `agentLinks.takeOver.bodyPaused` e `bodyPausedReader`), com teste vermelho lido antes (2 casos). Recaptura no Chrome, dois temas.
+  - **Revisão (exec-rev3, 31/12):** “Retomar” na ligação sem quem responda por ela e pausada à mão prometia o que não dava. Texto decidido pelo Chefe: “A pausa sai, mas {from} só volta a mandar a {to} depois que alguém assumir esta ligação.” (`agentLinks.resume.bodyAwaitingTakeOver`). Teste vermelho antes, nos dois casos. Teste de servidor novo: assumir mantém `fromPausedBy`/`toPausedBy`, provado por retirada.
+  - **Termo (Chefe, 31/12):** os seis avisos pt-BR `server.links.news.administered*` passam de “setor” a “grupo”.
+- **Os outros dois papéis e o inglês (31/12, sobre `cd679caa9a`):** rodados; o que cada um vê e não vê está no relatório. Chrome fechado em `finally`, nenhum processo restante.
+- O cartão atrasado da ferramenta `studio` entra na integração, depois da 91.
+- **Fora da frente:** `agentLinks.note` diz “agentes” onde a tela diz “bots”.
+

@@ -18,6 +18,11 @@ describe("node ids", () => {
 });
 
 describe("the reading of the structure", () => {
+  it("keeps the mark of a link of the administration, which the map reads through this", () => {
+    const view: StudioView = { ...empty, links: [{ id: "link:l1", from: "unit:a", to: "unit:b", kind: "agent", state: "active", administration: true, can: [] }] };
+    expect(studioViewSchema.parse(view)).toEqual(view);
+  });
+
   it("accepts a kind it doesn't know", () => {
     const view = { ...empty, nodes: [...empty.nodes, { id: "robot:1", kind: "robot", name: "Arm", can: [] }] };
     expect(studioViewSchema.parse(view)).toEqual(view);

@@ -5,6 +5,7 @@ import type { CapabilityUse } from "../capability-usage.ts";
 import { DATA_TOOLS } from "../data/tools.ts";
 import { agentsToolList } from "../drivers/agents-mcp.ts";
 import { EMAIL_TOOLS } from "../email/tools.ts";
+import { withConnections } from "../connections.ts";
 import { bundledSkillParts, type BundledSkill } from "../skill-library.ts";
 import type { BotRecord } from "../store.ts";
 import type { PromptPart } from "../system-prompt.ts";
@@ -36,7 +37,8 @@ export function capabilityPromptBytes(parts: readonly PromptPart[], scope: ToolS
   const plain = parts.filter(({ id }) => !SKILL_PARTS.has(id));
   const bytes = (off: readonly CapabilityId[]) => {
     const gone = new Set(off.flatMap((id) => OWN_PARTS[id] ?? []));
-    const left = toolScopePrompt(scope, off).parts([...plain.filter(({ id }) => !gone.has(id)), ...skillParts(off).filter(({ id }) => SKILL_PARTS.has(id))]);
+    // What the computer adds to the prompt is no capability, so each one costs the same with or without it.
+    const left = toolScopePrompt(scope, off, false).parts([...plain.filter(({ id }) => !gone.has(id)), ...skillParts(off).filter(({ id }) => SKILL_PARTS.has(id))]);
     return left.reduce((sum, { text }) => sum + Buffer.byteLength(text), 0);
   };
   const whole = bytes([]), lost = new Map(CAPABILITY_IDS.map((id) => [id, Math.max(0, whole - bytes([id]))]));
@@ -59,7 +61,7 @@ export function createCapabilitiesRoutes(deps: CapabilitiesRouteDeps): RouteHand
         agents: mounted.agents ? agentsToolList(deps.agentsEnv(full)).available as readonly ListedTool[] : [],
         data: mounted.data ? DATA_TOOLS as readonly ListedTool[] : [], email: mounted.email ? EMAIL_TOOLS as readonly ListedTool[] : [],
       },
-      promptBytes: capabilityPromptBytes(deps.promptParts(full), scope, (off) => bundledSkillParts({ agents: mounted.agents, toolScope: scope, skills, capabilities, off, texts: [], botNames: [], includeRoot: false })),
+      promptBytes: capabilityPromptBytes(deps.promptParts(full), scope, (off) => bundledSkillParts({ agents: mounted.agents, toolScope: scope, skills, capabilities, off, notConnected: withConnections(bot).notConnected, texts: [], botNames: [], includeRoot: false })),
     }));
   };
 }

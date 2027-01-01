@@ -43,6 +43,7 @@ export function createContacts({ store: { db, transaction }, blocks, unwanted, e
       transaction(() => {
         db.prepare("DELETE FROM contacts WHERE id = ?").run(contact);
         db.prepare("DELETE FROM reconfirmed WHERE channel = ? AND ref = ?").run(channel, ref);
+        db.prepare("DELETE FROM messages_left WHERE channel = ? AND ref = ?").run(channel, ref);
       });
       // What they wrote meanwhile may have opened another.
       await erase(channel, ref, by);

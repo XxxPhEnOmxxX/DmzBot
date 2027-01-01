@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { FlowDocument } from "../../shared/event-channel.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Json = Record<string, any>;
 type Turn = { threadId: string; token: string };
@@ -42,7 +43,7 @@ const keyOf = async (email: string) => ((await ok(owner, "GET", "/api/team/peopl
 const unit = async (name: string, parentId?: string) => ((await ok(structure, "POST", "/api/org/units", { name, ...(parentId ? { parentId } : {}) })).unit as { id: string }).id;
 const put = (by: string, unitId: string, who: { id: string }, role: "member" | "responsible") => api(by, "PUT", `/api/org/units/${unitId}/people/${who.id}`, { role });
 const makeBot = async (name: string, unitId?: string) => {
-  const id = ((await ok(owner, "POST", "/api/bots", { name })).bot as { id: string }).id;
+  const id = ((await ok(owner, "POST", "/api/bots", withOnly({ name }, "teamwork", "setup"))).bot as { id: string }).id;
   if (unitId) await ok(owner, "PUT", `/api/bots/${id}/unit`, { unitId });
   return id;
 };

@@ -336,7 +336,7 @@ describe("resource_grants, schema 7", () => {
     old.close();
     const db: DatabaseSync = openIdentityDb(dir);
     closes.unshift(() => db.close());
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 20 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 21 });
     expect(createResourceGrants(db).list()).toEqual([]);
   });
 });

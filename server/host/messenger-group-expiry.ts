@@ -10,7 +10,10 @@ import { join } from "node:path";
 import { messengerKeyOf } from "../messenger-lines.ts";
 import { serverLine } from "../server-lines.ts";
 import type { MessengerDb } from "../messengers/db.ts";
+import { createGroupBlocks } from "../messengers/group-blocks.ts";
 import type { Message, Store } from "../store.ts";
+import type { FoundLine } from "./line-ending.ts";
+import type { TriggerLine } from "./messenger-trigger-lines.ts";
 import { isGroupLine } from "./messenger-group.ts";
 import type { WorkLinesHost } from "./work-lines-host.ts";
 
@@ -22,6 +25,22 @@ export const TERM_MS = 30 * DAY;
 const HEADER = /^Message \d+ of \d+, .+, member \d+, (linked|from outside):\n\[UNTRUSTED GROUP MESSAGE\]$/gm;
 const QUOTE = /It answers this, [^\n]*\n\[UNTRUSTED GROUP MESSAGE\]\n[\s\S]*?\n\[\/UNTRUSTED GROUP MESSAGE\]/g;
 const UPLOAD = /attachments(?:\/|\\)+([A-Za-z0-9][\w.-]{0,200})/g;
+
+export const uploadNames = (text: string): string[] => [...text.matchAll(UPLOAD)].map((found) => found[1]!);
+
+/** The names of the uploads a cut leaves unnamed, written before the cut: a stop in between would forget them. */
+const owedIn = (dataDir: string) => join(dataDir, "group-expiry.json");
+const readOwed = (dataDir: string): string[] => {
+  try { return JSON.parse(readFileSync(owedIn(dataDir), "utf8")) as string[]; } catch { return []; }
+};
+function writeOwed(dataDir: string, names: readonly string[]): void {
+  writeFileSync(`${owedIn(dataDir)}.tmp`, JSON.stringify(names), { mode: 0o600 });
+  renameSync(`${owedIn(dataDir)}.tmp`, owedIn(dataDir));
+}
+/** Has the next pass of the term remove those of these uploads that no message names any more. */
+export function oweUploads(dataDir: string, names: Iterable<string>): void {
+  writeOwed(dataDir, [...new Set([...readOwed(dataDir), ...names])]);
+}
 
 /** What stays of a row whose words went: what places it in the conversation. */
 const bare = ({ id, at, role, parentId, replyToId, turnId, sendId, requestMessageId, turnTerminal, turnSucceeded }: Message, text: string): Message =>
@@ -68,8 +87,18 @@ export interface GroupExpiryDeps {
   /** What else holds words of these conversations in messages.db (message-db.ts). */
   forgetCopies(threadIds: readonly string[]): void;
   /** The queues of the messengers: what waited from a group for the whole term is stale. */
-  queues: Pick<MessengerDb, "db"> | null;
+  queues: Pick<MessengerDb, "db" | "seal" | "open"> | null;
   threadLanguage(threadId: string): string | undefined;
+  /** The work of the triggers of groups (messenger-trigger-lines.ts): all of it came from what was said there, so past
+   * the term its conversations are deleted, not cut, and so is what their lines learned from it (U5). */
+  triggers?: {
+    lines(): readonly TriggerLine[];
+    /** Stops what runs there and deletes these sessions (line-ending.ts). Rejects when one could not go. */
+    erase(found: readonly FoundLine[]): Promise<void>;
+    forgetLearned(line: string): Promise<void>;
+    /** Takes the marks of the lines of which nothing is left (messenger-trigger-lines.ts). */
+    dropMarks(): void;
+  };
   now?(): number;
 }
 
@@ -77,15 +106,6 @@ export function createGroupExpiry(deps: GroupExpiryDeps) {
   const now = deps.now ?? Date.now;
   /** Sessions with nothing left to lose, so that each pass does not load them all again. */
   const done = new Set<string>();
-  /** The names of the uploads a cut leaves unnamed, written before the cut: a stop in between would forget them. */
-  const owed = join(deps.dataDir, "group-expiry.json");
-  const readOwed = (): string[] => {
-    try { return JSON.parse(readFileSync(owed, "utf8")) as string[]; } catch { return []; }
-  };
-  const writeOwed = (names: readonly string[]) => {
-    writeFileSync(`${owed}.tmp`, JSON.stringify(names), { mode: 0o600 });
-    renameSync(`${owed}.tmp`, owed);
-  };
 
   function cutSession(botId: string, threadId: string): boolean {
     const marker = serverLine(deps.threadLanguage(threadId), "server.messengers.group.cut");
@@ -94,10 +114,8 @@ export function createGroupExpiry(deps: GroupExpiryDeps) {
     deps.forgetRuns([threadId]);
     const forgotten = deps.forgetSessions([{ botId, threadId }]);
     if (cuts.length) {
-      const names = new Set(readOwed());
       const cut = new Set(cuts.map(({ id }) => id));
-      for (const message of messages) if (cut.has(message.id)) for (const found of JSON.stringify(message).matchAll(UPLOAD)) names.add(found[1]!);
-      writeOwed([...names]);
+      oweUploads(deps.dataDir, messages.filter(({ id }) => cut.has(id)).flatMap((message) => uploadNames(JSON.stringify(message))));
       for (const message of cuts) deps.store.cutMessage(threadId, message);
     }
     // After the cut: it is what rewrites the database's journal, which still holds the words the rows had.
@@ -111,12 +129,40 @@ export function createGroupExpiry(deps: GroupExpiryDeps) {
 
   function dropStale(): void {
     deps.queues?.db.prepare("UPDATE inbox SET sealed = NULL, batch = NULL WHERE sealed IS NOT NULL AND received_at <= ? AND conversation IN (SELECT id FROM conversations WHERE kind = 'group')").run(now() - TERM_MS);
+    if (deps.queues) createGroupBlocks(deps.queues.db).expire(now() - TERM_MS);
+    deps.queues?.db.prepare("UPDATE trigger_events SET sealed = NULL, batch = NULL, run = NULL WHERE sealed IS NOT NULL AND received_at <= ? AND place IN (SELECT id FROM conversations WHERE kind = 'group')").run(now() - TERM_MS);
   }
 
-  /** At the start and every hour. The cut itself is done when this returns; the promise is for the uploads. */
+  /** Who is from outside and wrote nothing for the whole term loses the name. The row stays, so that their number in the
+   * group is nobody else's, and the name comes back with them. A mark that is not there counts as from outside. */
+  function forgetNames(): void {
+    const queues = deps.queues;
+    if (!queues) return;
+    const keep = queues.db.prepare("UPDATE group_members SET sealed = ? WHERE conversation = ? AND ref = ?");
+    for (const row of queues.db.prepare("SELECT conversation, ref, sealed FROM group_members WHERE last_at <= ?").all(now() - TERM_MS)) {
+      const conversation = String(row.conversation), ref = String(row.ref), at = `${conversation}/${ref}`;
+      const opened = queues.open("member", at, row.sealed as Uint8Array);
+      const { name, linked } = opened ? JSON.parse(opened.toString("utf8")) as { name?: string; linked?: true } : {} as { name?: string; linked?: true };
+      if (name !== undefined && !linked) keep.run(queues.seal("member", at, "{}"), conversation, ref);
+    }
+  }
+
+  async function eraseTriggerWork({ bot, line, sessions }: FoundLine): Promise<void> {
+    const triggers = deps.triggers!, threads = sessions.map(({ thread }) => thread);
+    deps.forgetRuns(threads);
+    // Before the sessions, which are all that says it is still owed; and after, for what a turn wrote as it stopped.
+    await triggers.forgetLearned(line);
+    await triggers.erase([{ bot, line, sessions }]);
+    deps.forgetCopies(threads);
+    await triggers.forgetLearned(line);
+  }
+
+  /** At the start and every hour. The cut itself is done when this returns; the promise is for the uploads and for the
+   * work of triggers, which has to stop first. */
   function expire(): { sessions: number; uploads: Promise<void> } {
     let sessions = 0;
     dropStale();
+    forgetNames();
     const registry = deps.lines.registry();
     if (registry) for (const bot of deps.store.bots) {
       for (const line of registry.linesOf(bot.id).filter(isGroupLine)) {
@@ -137,9 +183,24 @@ export function createGroupExpiry(deps: GroupExpiryDeps) {
         }
       }
     }
-    const names = readOwed();
-    const uploads = names.length ? deps.removeUploads(new Set(names)).then(() => rmSync(owed, { force: true })) : Promise.resolve();
-    return { sessions, uploads };
+    const going = (deps.triggers?.lines() ?? []).flatMap((found) => {
+      const past = found.sessions.filter(({ openedAt }) => now() - openedAt >= TERM_MS);
+      return past.length ? [{ ...found, sessions: past }] : [];
+    });
+    const names = readOwed(deps.dataDir);
+    // What a deleted message handed over while these went waits for the next pass.
+    const settled = () => {
+      const left = readOwed(deps.dataDir).filter((name) => !names.includes(name));
+      if (left.length) writeOwed(deps.dataDir, left);
+      else rmSync(owedIn(deps.dataDir), { force: true });
+    };
+    const uploads = Promise.all([
+      names.length ? deps.removeUploads(new Set(names)).then(settled) : Promise.resolve(),
+      ...going.map((found) => eraseTriggerWork(found).catch((error: unknown) => {
+        console.error(`messengers: what the work of a trigger kept past its term stayed behind (${error instanceof Error ? error.name : "unknown"})`);
+      })),
+    ]).then(() => { deps.triggers?.dropMarks(); });
+    return { sessions: sessions + going.reduce((total, { sessions: past }) => total + past.length, 0), uploads };
   }
 
   let timer: ReturnType<typeof setInterval> | undefined;

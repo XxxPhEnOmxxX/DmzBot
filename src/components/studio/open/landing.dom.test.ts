@@ -171,3 +171,37 @@ it("keeps the row in view while what is around it still comes, until the person 
   grow();
   expect(scroller.scrollTop).toBeCloseTo(first + 200, 0);
 });
+
+it.each([["the company", "company"], ["the group", "company/unit:pay"]] as const)("opens %s when it was closed before anything was open, and lands on the card", async (_, key) => {
+  flushSync(() => fold(new Map([[key, false]])));
+  await settle();
+  expect(container.querySelector("[data-key='company/unit:pay/bot:led']")).toBeNull();
+  await go({ open: "card", row: "voice" });
+  expect(focusedRow()).toBe("voice");
+});
+
+it("comes to a bot that is off the screen", async () => {
+  flushSync(() => camera.set({ x: -4000, y: -4000, scale: 1.8 }));
+  await settle();
+  await go({ open: "card", row: "voice" });
+  expect(focusedRow()).toBe("voice");
+  expect(camera.get().x).toBeGreaterThan(-1000);
+});
+
+it.each([0.05, 0.15, 0.3, 0.45])("comes to the card from a map seen from far off (%s)", async (scale) => {
+  flushSync(() => camera.set({ x: SIZE.width / 2, y: SIZE.height / 2, scale }));
+  await settle();
+  await go({ open: "card", row: "voice" });
+  expect(camera.get().scale).toBeGreaterThanOrEqual(1);
+  expect(focusedRow()).toBe("voice");
+});
+
+it("gives the focus to a row that comes later, on a card opened from a closed group", async () => {
+  flushSync(() => fold(new Map([["company/unit:pay", false]])));
+  await settle();
+  await go({ open: "card", row: "operators" });
+  expect(document.activeElement).toBe(own());
+  flushSync(() => late!(true));
+  await settle();
+  expect(focusedRow()).toBe("operators");
+});

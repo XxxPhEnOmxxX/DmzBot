@@ -12,6 +12,7 @@ import { agentLinkStore } from "./identity/agent-links.ts";
 import { createPeopleDirectory } from "./identity/people-directory.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const flow = JSON.parse(readFileSync(new URL("./testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
 const folder = mkdtempSync(join(tmpdir(), "dmz-channel-tool-e2e-")), gate = join(folder, "finish"), dumped = join(folder, "turn.json");
@@ -48,7 +49,7 @@ beforeAll(async () => {
 afterAll(async () => { finish(true); await server?.stop(); if (existsSync(folder)) await removeTempDir(folder); });
 
 it("makes a channel, tries it, has it turned on by a person, and is woken by it", async () => {
-  const bot = (await ok("POST", "/api/bots", { name: "Support", visibility: "everyone" })).bot as { id: string; threadId: string };
+  const bot = (await ok("POST", "/api/bots", withOnly({ name: "Support", visibility: "everyone" }, "automations", "teamwork"))).bot as { id: string; threadId: string };
   const settled = () => until(async () => { expect((await ok("GET", "/api/bots?messages=0")).bots.find((one: any) => one.id === bot.id).busy ?? false).toBe(false); });
   const cards = async () => ((await ok("GET", `/api/threads/${bot.threadId}/messages`)).messages as any[]).filter(({ card }) => card?.channelRequest).map(({ card }) => card);
   await ok("POST", `/api/bots/${bot.id}/messages`, { threadId: bot.threadId, text: "Wake yourself for new orders" });
@@ -91,7 +92,7 @@ it("makes a channel, tries it, has it turned on by a person, and is woken by it"
   finish(false);
 
   // The event's turn may ask another agent through a link only once the channel's mandate names it (2026-12-13-14 L8).
-  const stock = ((await ok("POST", "/api/bots", { name: "Stock", visibility: { people: [] } })).bot as { id: string }).id;
+  const stock = ((await ok("POST", "/api/bots", withOnly({ name: "Stock", visibility: { people: [] } }, "automations", "teamwork"))).bot as { id: string }).id;
   await ok("PUT", `/api/automations/${id}/mandate`, { classes: ["write"], native: "refused", outside: "refuse" }); // the channel's own rule still refuses
   const { secret } = await ok("GET", `/api/event-channels/${id}/address`) as { secret: string };
   expect((await fetch(`http://127.0.0.1:${port() + 1}/hooks/${id}`, { method: "POST", headers: { "x-dmzbot-secret": secret, "content-type": "application/json" }, body: JSON.stringify(event("e1", "mango-1")) })).status).toBe(202);

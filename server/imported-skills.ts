@@ -23,6 +23,7 @@ import type { SkillNames } from "./skills-owner-view.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { DATA_DIR } from "./config.ts";
 import { directoryEntryState, entryExistsWithoutFollowing } from "./skill-storage.ts";
+import { studioChanged } from "./studio/live.ts";
 import { INDEX_MAX_BYTES, INDEX_MAX_SKILLS, type SkillListing } from "./skills.ts";
 
 export const IMPORTED_SKILLS_DIR = join(DATA_DIR, "imported-skills");
@@ -75,6 +76,7 @@ export function readImportedSkills(): Record<string, ImportedSkillEntry> {
 function writeIndex(index: Record<string, ImportedSkillEntry>): void {
   mkdirSync(dirname(INDEX_PATH), { recursive: true, mode: 0o700 });
   writeFileAtomic(INDEX_PATH, `${JSON.stringify(index, null, 2)}\n`, { mode: 0o600 });
+  studioChanged();
 }
 
 function readChoices(botId: string): Choices {
@@ -88,6 +90,7 @@ function readChoices(botId: string): Choices {
 function writeChoices(botId: string, choices: Choices): void {
   mkdirSync(dirname(choicesPath(botId)), { recursive: true, mode: 0o700 });
   writeFileAtomic(choicesPath(botId), `${JSON.stringify(choices, null, 2)}\n`, { mode: 0o600 });
+  studioChanged();
 }
 
 /** The imported skills a person took out of one bot's Skills settings. */
@@ -102,6 +105,7 @@ function readRemoved(botId: string): string[] {
 function writeRemoved(botId: string, removed: readonly string[]): void {
   mkdirSync(dirname(removedPath(botId)), { recursive: true, mode: 0o700 });
   writeFileAtomic(removedPath(botId), `${JSON.stringify({ removed: [...new Set(removed)].sort() }, null, 2)}\n`, { mode: 0o600 });
+  studioChanged();
 }
 
 /** Whether the folder a skill was brought in from no longer holds a SKILL.md: the copy here is all that is left. The

@@ -68,12 +68,15 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
   function stored(group: string, channel: string): MessengerGroup {
     const row = rowOf(group);
     if (!row) return { group, channel, state: "pending", mode: null, bots: [], tools: [], readsSince: null, batch: BATCH, initiativePausedAt: null, responsible: null, revision: 0 };
+    // Security: the two modes that read everything may be kept off after a row was written with one, so a row never gives
+    // more than the server offers now. Such a group answers who calls, from when it was decided if the group was never told.
+    const off = row.mode !== null && row.mode !== "called" && !facts?.wholeReads();
     return {
-      group, channel, state: row.state as GroupState, mode: row.mode as GroupMode | null,
+      group, channel, state: row.state as GroupState, mode: off ? "called" : row.mode as GroupMode | null,
       bots: db.prepare("SELECT bot FROM messenger_group_bots WHERE group_id = ? ORDER BY main DESC, rowid").all(row.id as string).map(({ bot }) => String(bot)),
       tools: db.prepare("SELECT * FROM messenger_group_tools WHERE group_id = ? ORDER BY rowid").all(row.id as string)
         .map((tool) => ({ bot: String(tool.bot), connection: String(tool.connection), mark: tool.mark as GroupMark, reads: JSON.parse(String(tool.reads)) as string[] })),
-      readsSince: row.reads_since as number | null, batch: { size: Number(row.batch_size), minutes: Number(row.batch_minutes) },
+      readsSince: (off ? row.reads_since ?? row.updated_at : row.reads_since) as number | null, batch: { size: Number(row.batch_size), minutes: Number(row.batch_minutes) },
       initiativePausedAt: row.initiative_paused_at as number | null, responsible: row.responsible as string | null, revision: Number(row.revision),
     };
   }
@@ -161,7 +164,12 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
 
   return {
     /** Once, by the server: until then there is no group. */
-    judgeWith(next: GroupFacts): void { facts = next; },
+    judgeWith(next: GroupFacts): void {
+      facts = next;
+      // Security: the modes kept off are written off the rows too, so a server that offers them later gives back none that
+      // nobody decided on since. Here, once as the server starts, and never on a read.
+      if (!next.wholeReads()) db.prepare("UPDATE messenger_groups SET mode = 'called', reads_since = COALESCE(reads_since, updated_at) WHERE mode != 'called'").run();
+    },
 
     /** Whether whoever asks may look for the groups of this channel and add one: who manages it. */
     adding,
@@ -221,7 +229,8 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
         const next = { mode, bots, tools, batch }, changed = (["mode", "bots", "tools", "batch"] as const).filter((key) => !same(next[key], was[key]));
         if (!changed.length) return was;
         record(by, "agents.messenger-group-changed", at, { group: id, changed: changed.join(", "), mode, bots: bots.length, connections: tools.length });
-        const told = was.mode !== "called" && mode !== "called";
+        // Security: from following to acting is a step up too: the group is told that it now speaks on its own first.
+        const told = was.mode !== "called" && mode !== "called" && !(was.mode === "follows" && mode === "acts");
         return { ...was, ...next, readsSince: mode === was.mode || told ? was.readsSince : mode === "called" ? was.readsSince ?? now() : null };
       });
     },
@@ -286,11 +295,12 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
     /** The bot was put in it. Whoever is there may be others now, so it is asked again, whatever was decided before. */
     back: (id: string): void => moved(id, "agents.messenger-group-back", ({ state }) => (state === "refused" ? null : "pending")),
 
-    /** Someone there asked it to speak only when called (G11). The new revision, the first time; else null. */
-    quiet: (id: string): number | null => withTransaction(db, () => {
+    /** Someone there asked it to speak only when called (G11). The new revision, the first time; else null. `asked`: who,
+     * where the server itself read the request: their account when they have one, and their number in the group. */
+    quiet: (id: string, asked?: { person: string | null; member: number }): number | null => withTransaction(db, () => {
       const at = channelOf(id), was = at && stored(id, at.id);
       if (!was || was.state !== "active" || was.mode !== "acts" || was.initiativePausedAt !== null) return null;
-      record("system", "agents.messenger-group-changed", at, { group: id, changed: "initiative" });
+      record(asked?.person ?? "system", "agents.messenger-group-changed", at, { group: id, changed: "initiative", ...(asked ? { member: asked.member } : {}) });
       put({ ...was, initiativePausedAt: now(), revision: was.revision + 1 });
       return was.revision + 1;
     }),

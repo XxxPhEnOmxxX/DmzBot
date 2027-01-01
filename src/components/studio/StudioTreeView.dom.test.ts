@@ -478,3 +478,38 @@ describe("a node", () => {
     expect(one("company/unit:eng/bot:rev")!.querySelector("button")!.getAttribute("aria-label")).toBe("Revisora, Paused");
   });
 });
+
+it("makes room inside a group for the word of a mark, what changed or what a bot asks alike", () => {
+  const roomy = () => all().filter((found) => found.querySelector("[data-studio-room]")).map((found) => found.dataset.key);
+  const view = (more: object) => flushSync(() => root.render(createElement(StudioTreeView, { ...props, camera, happenings, choice, onChoice: () => {}, onChoose: chosen, onOpen: () => {}, onRetry: retry, ...more })));
+  zoom(at[2]);
+  expect(roomy()).toEqual([]);
+  view({ marked: new Set(["unit:pay"]) });
+  expect(roomy()).toEqual(["company/unit:pay"]);
+  view({ botAsked: { nodes: new Set(["unit:eng"]), waiting: true } });
+  expect(roomy()).toEqual(["company/unit:eng"]);
+});
+
+it("leaves to a request the place where it is drawn: no outline and no word of the change there until it is answered", () => {
+  const view = (more: object) => flushSync(() => root.render(createElement(StudioTreeView, { ...props, camera, happenings, choice, onChoice: () => {}, onChoose: chosen, onOpen: () => {}, onRetry: retry, ...more })));
+  const drawn = () => [...container.querySelectorAll<HTMLElement>("[data-studio-changed], [data-studio-asked]")].map((mark) => mark.textContent);
+  zoom(at[1]);
+  // A bot not drawn at this zoom is told on its group: by the place it is the same as a request on the group itself.
+  expect(one(LED)).toBeNull();
+  view({ marked: new Set(["bot:led"]), botAsked: { nodes: new Set(["unit:pay"]), waiting: false } });
+  expect(drawn()).toEqual(["Preview"]);
+  view({ marked: new Set(["bot:led", "unit:eng"]), botAsked: { nodes: new Set(["unit:pay"]), waiting: false } });
+  expect(drawn()).toEqual(["Changed now", "Preview"]);
+  view({ marked: new Set(["bot:led"]) });
+  expect(drawn()).toEqual(["Changed now, inside"]);
+});
+
+it("makes the same room on a bot, whose face is inside its own box", () => {
+  const view = (more: object) => flushSync(() => root.render(createElement(StudioTreeView, { ...props, camera, happenings, choice, onChoice: () => {}, onChoose: chosen, onOpen: () => {}, onRetry: retry, ...more })));
+  zoom(at[2]);
+  view({ marked: new Set(["bot:led"]) });
+  const room = one(LED)!.querySelector("[data-studio-room]")!, face = room.querySelector("div > button")!;
+  expect(face.parentElement!.parentElement).toBe(room);
+  // What the class asks of the browser is checked on the running map: here, that it reaches a face one box down.
+  expect(room.className).toContain("[&>div>button]:pb-3.5");
+});

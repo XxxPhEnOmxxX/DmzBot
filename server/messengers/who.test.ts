@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { openMessengers } from "./db.ts";
 import type { Incoming, Sender } from "./driver.ts";
+import { openSender } from "./sender.ts";
 import { createWho } from "./who.ts";
 
 const closes: (() => void)[] = [];
@@ -46,6 +47,7 @@ describe("someone the service names only later", () => {
       INSERT INTO asks (thread, request, conversation, bot, state, at, sealed) VALUES ('t', 'r', '${before}', 'orders', 'open', 4, x'00');
       INSERT INTO blocks (channel, ref, why, by, at) VALUES ('c', '${passing}', 'admin', 'adm', 4);
       INSERT INTO messages_left (channel, ref, sealed, at) VALUES ('c', '${passing}', x'00', 4);
+      INSERT INTO left_ignored (channel, ref, at) VALUES ('c', '${passing}', 4);
       INSERT INTO starts (id, channel, link, contact, way, fresh, at) VALUES ('s', 'c', 'l', '${was}', 'own', 1, 4)`);
     const after = from(NAMED, "lid", 6), now = contactOf(after);
     expect(contacts()).toEqual([{ ref: stable, first_at: 3, last_at: 6, refused_at: 4 }]);
@@ -54,6 +56,7 @@ describe("someone the service names only later", () => {
     expect(db.prepare("SELECT conversation FROM asks").get()!.conversation, "what waits for an answer is answered where they write now").toBe(after);
     expect(db.prepare("SELECT contact FROM starts").get()!.contact).toBe(now);
     expect(db.prepare("SELECT ref FROM messages_left").get()!.ref).toBe(stable);
+    expect(db.prepare("SELECT ref FROM left_ignored").get()!.ref, "who was ignored stays ignored").toBe(stable);
     expect(db.prepare("SELECT ref FROM blocks WHERE why = 'admin' ORDER BY ref").all().map(({ ref }) => ref)).toContain(stable);
     expect({ ...db.prepare("SELECT ref, contact FROM contact_refs").get() }).toEqual({ ref: passing, contact: now });
     from(NAMED, "lid", 7);
@@ -91,6 +94,29 @@ describe("someone the service names only later", () => {
     from(DAY, "phone", 5);
     from({ id: "day-2", passing: true, aliases: ["day-1"] }, "phone-2", 6);
     expect(contacts(), "nor into someone nobody knows").toHaveLength(4);
+  });
+});
+
+describe("the name said by who asked for the message", () => {
+  function world() {
+    const { store, who } = fixture(), had = who.reached("c", { id: "rui", conversation: "rui", phone: "+5511900000000", name: "Rui" });
+    const writes = (name?: string) => who.conversationOf("c", { is: "message", id: "m", at: 9, conversation: { id: "rui", kind: "direct" }, from: { id: "rui", ...(name === undefined ? {} : { name }) }, text: "x" } as Incoming);
+    const kept = () => { const sender = openSender(store, "contact", had.contact, store.db.prepare("SELECT sealed FROM contacts WHERE id = ?").get(had.contact)!.sealed as Uint8Array)!; return [sender.name, sender.said ?? false]; };
+    return { writes, kept };
+  }
+
+  it.each([["no name", undefined], ["an empty name", ""], ["a name of nothing shown", " \u200b "]])("stays when the service tells %s", (_, name) => {
+    const { writes, kept } = world();
+    writes(name);
+    expect(kept()).toEqual(["Rui", "order"]);
+  });
+
+  it("gives way to the one the service tells, which no message without one takes away as said", () => {
+    const { writes, kept } = world();
+    writes("Rui Souza");
+    expect(kept()).toEqual(["Rui Souza", false]);
+    writes();
+    expect(kept(), "a name the service told is not one a person said").toEqual([undefined, false]);
   });
 });
 
@@ -152,4 +178,34 @@ it("what the service lets the bot do in a group is what it said last, and nothin
   expect(who.groupReads(id)).toEqual({ reads: "mentioned", writes: true });
   who.groupIs(id, { reads: "all", writes: false });
   expect(who.groupReads(id)).toEqual({ reads: "all", writes: false });
+});
+
+describe("a contact registered by their phone", () => {
+  const PHONE = "+5511955550101", AT = { id: PHONE, conversation: PHONE };
+  const all = (store: ReturnType<typeof fixture>["store"], table: string) => store.db.prepare(`SELECT * FROM ${table}`).all().map((row) => ({ ...row }));
+
+  it("is marked as not told of by the service yet, with who registered them, and their phone is found and never written in the clear", () => {
+    const { store, who, bytes } = fixture();
+    const made = who.register("c", AT, PHONE, "Rui", "adm");
+    expect(made.fresh).toBe(true);
+    expect(who.contactByPhone("c", PHONE)).toBe(made.contact);
+    expect(who.contactByPhone("other", PHONE), "each channel keeps its own").toBeNull();
+    expect(all(store, "provisional")).toEqual([{ contact: made.contact, by: "adm", at: expect.any(Number) }]);
+    expect(bytes()).not.toContain(PHONE.slice(1));
+  });
+
+  it("is registered once", () => {
+    const { store, who } = fixture(), first = who.register("c", AT, PHONE, "Rui", "adm");
+    expect(who.register("c", AT, PHONE, "Ruy", "other")).toEqual({ contact: first.contact, fresh: false });
+    expect(all(store, "contacts")).toHaveLength(1);
+    expect(all(store, "provisional")).toEqual([expect.objectContaining({ by: "adm" })]);
+  });
+
+  it("is who already wrote with that phone, when there is one, with no mark", () => {
+    const { store, who } = fixture();
+    who.conversationOf("c", { is: "message", id: "m", at: 5, conversation: { id: "BR.1", kind: "direct" }, from: { id: "BR.1", phone: PHONE }, text: "x" } as Incoming);
+    const theirs = String(all(store, "contacts")[0]!.id);
+    expect(who.register("c", AT, PHONE, "Rui", "adm")).toEqual({ contact: theirs, fresh: false });
+    expect([all(store, "contacts").length, all(store, "provisional").length]).toEqual([1, 0]);
+  });
 });

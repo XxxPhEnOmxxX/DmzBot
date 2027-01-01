@@ -9,7 +9,7 @@ const FAMILIES: Readonly<Record<string, readonly [LucideIcon, LocaleKey]>> = {
   folder: [Folder, "studio.family.folder"], computer: [Monitor, "studio.family.computer"], coordination: [Network, "studio.family.coordination"], routine: [CalendarClock, "studio.family.routine"],
   link: [Link2, "studio.look.links"], webhook: [Webhook, "studio.family.webhook"], "app-event": [Zap, "studio.family.appEvent"], "event-channel": [RadioTower, "studio.family.eventChannel"],
   [PERSON_CHANNEL]: [MessagesSquare, "studio.family.personChannel"], channel: [MessagesSquare, "studio.family.personChannel"], [CAPABILITY]: [SlidersHorizontal, "botAccess.capabilities.title"],
-  [GROUP_MODE]: [UsersRound, "studio.family.groupMode"],
+  [GROUP_MODE]: [UsersRound, "studio.family.groupMode"], audience: [UsersRound, "botSettings.personAccess.title"],
 };
 
 /** A family by its code; one this version does not know keeps the code for a name. */

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import type { StudioView } from "../../../shared/studio";
 import type { Camera } from "@/lib/studio/camera";
-import { destinationsOf, dropAt, movingOf, type Drop, type Moving } from "@/lib/studio/drag";
+import { destinationsOf, dropAt, movingOf, takesTool, type Drop, type Moving } from "@/lib/studio/drag";
 import type { StudioLayout } from "@/lib/studio/layout";
 import type { StudioTree } from "@/lib/studio/tree";
 import type { StudioMoves } from "./StudioMoves";
@@ -17,8 +17,8 @@ export interface NodeDrag {
 export function litFor(tree: StudioTree, moving: Moving): ReadonlySet<string> | null {
   const node = tree.nodes.get(moving.key)!, where = destinationsOf(tree, moving), open = where.filter(({ drop }) => drop.allowed).map(({ key }) => key);
   if (!where.length) return null;
-  // A tool goes to a unit or to the company, and to none of their bots.
-  if (moving.tool) return new Set(open);
+  // A tool also goes to a bot, which the menu does not list: its card has that.
+  if (moving.tool) return new Set([...open, ...[...tree.nodes.values()].filter(({ kind, key }) => kind === "bot" && takesTool(tree, moving, key)).map(({ key }) => key)]);
   const good = new Set([node.parent!, ...open]), lit = new Set<string>();
   // A node comes after its parent in the tree.
   for (const { key, kind, parent } of tree.nodes.values()) if (kind === "unit" || key === tree.root ? good.has(key) : lit.has(parent!)) lit.add(key);

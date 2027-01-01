@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { copyPointed } from "../agent-links/files.ts";
 import { ATTACHMENTS_DIR } from "../attachments.ts";
 import { createLinkTurns, type LinkTurns, type LinkTurnsDeps } from "../agent-links/turn.ts";
-import { linkStatus } from "../agent-links/policy.ts";
+import { betweenPersonal, linkStatus } from "../agent-links/policy.ts";
 import { appendDecision } from "../decision-log.ts";
 import { layerId, memberAudience } from "../audience.ts";
 import type { MandateHost } from "./mandate.ts";
@@ -22,6 +22,7 @@ import type { ProviderRegistry } from "../harness/registry.ts";
 import type { BotRecord, Store } from "../store.ts";
 import type { SendTurnInput } from "../contracts.ts";
 import { linkFacts, type LinkFactsDeps } from "./agent-link-facts.ts";
+import { createLinkNotesHost, type LinkNotesHost, type LinkNotesHostDeps } from "./link-notes.ts";
 import { createLinkTurnFolders } from "./agent-link-folder.ts";
 
 export interface LinkTurnsHostDeps {
@@ -30,7 +31,7 @@ export interface LinkTurnsHostDeps {
   links: Pick<AgentLinkStore, "list" | "rounds" | "policy" | "audit" | "transaction">;
   people: Pick<PeopleDirectory, "byId" | "byKey" | "keyOfEmail" | "canManageBots">;
   registry: Pick<ProviderRegistry, "get">;
-  starters: { set(threadId: string, person: string): unknown };
+  starters: { set(threadId: string, person: string): unknown; get(threadId: string): string | undefined };
   language(threadId: string): Parameters<typeof serverLine>[0];
   release(threadId: string): void;
   log: LinkTurnsDeps["log"];
@@ -43,9 +44,14 @@ export interface LinkTurnsHostDeps {
   org: LinkFactsDeps["org"];
   /** The other bot of this conversation operates this one (host/line-front.ts). */
   operatingBot(threadId: string): boolean;
+  /** Where a note between two people's own bots lands, and what its card opens (link-notes.ts). */
+  inbox: LinkNotesHostDeps["inbox"];
+  tasks: LinkNotesHostDeps["tasks"];
+  personOf: LinkNotesHostDeps["personOf"];
 }
 
 export interface LinkTurnsHost extends LinkTurns {
+  notes: LinkNotesHost;
   /** The new folder of the attended turn about to start (agent-link-folder.ts), to be filled before the engine starts;
    * null outside a link's conversation. */
   openFolder(threadId: string, workspace: string | undefined): string | null;
@@ -78,9 +84,11 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
     open: (botId, title, openedBy, opener) =>
       deps.store.createTask(botId, title, false, undefined, openedBy, "ask", undefined, undefined,
         (created) => deps.starters.set(created.threadId, opener)) ?? undefined,
+    openedFor: (threadId) => deps.starters.get(threadId),
     linkOf: (id) => deps.links.list().find((link) => link.id === id) ?? null,
     standing: (link) => linkStatus(link, facts, deps.links.policy(), Date.now()).status === "active",
     defaultRounds: () => deps.links.rounds(),
+    personalPair: (link) => betweenPersonal(facts, link.from, link.to),
     keyOfPerson: facts.keyOfPerson,
     nameOfPerson: (id) => deps.people.byId(id)?.name ?? null,
     personalOwner: facts.personalOwner,
@@ -144,7 +152,14 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
   const sends = (threadId: string, engine: string) => (engine === "claudeAgent" && turns.inForce(threadId) ? folders.of(threadId) : null);
   const operates = (threadId: string) => turns.inForce(threadId) && deps.operatingBot(threadId);
   const { opensRoute } = turns;
+  const notes = createLinkNotesHost({
+    dataDir: deps.dataDir, store: deps.store, inbox: deps.inbox, tasks: deps.tasks, personOf: deps.personOf, language: deps.language, facts,
+    standing: (link) => linkStatus(link, facts, deps.links.policy(), Date.now()).status === "active",
+    hasRound: (link, rootId) => turns.hasRound(link, rootId), spend: (link, rootId) => turns.spend(link, rootId), linkOf: (id) => deps.links.list().find((link) => link.id === id) ?? null, keyOfPerson: facts.keyOfPerson, nameOfPerson: (id) => deps.people.byId(id)?.name ?? null,
+    markOutside: (threadId, source) => deps.markOutside?.(threadId, source),
+  });
   return Object.assign(turns, {
+    notes,
     opensRoute: (threadId: string, method: string, path: string) => opensRoute(threadId, method, path)
       || (method === "POST" && path === ATTACH_ROUTE && folders.of(threadId) !== null && turns.inForce(threadId))
       || (LINE_ROUTES.has(`${method} ${path}`) && operates(threadId)),

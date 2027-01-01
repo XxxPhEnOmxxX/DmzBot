@@ -4,7 +4,7 @@ import type { Action, BotSettingsSection } from "@/state/store";
 export const PAGE_IDS = [
   "settings", "where", "setup", "model", "instructions", "approvals", "always", "routines", "threads",
   "apps", "memory", "skills", "links", "browser", "folder", "android", "voice", "blurb", "team", "mcp",
-  "tools", "webhooks", "visibility", "overview", "prompt", "history", "vault",
+  "tools", "connections", "webhooks", "visibility", "overview", "prompt", "history", "vault",
 ] as const;
 export type PageId = (typeof PAGE_IDS)[number];
 

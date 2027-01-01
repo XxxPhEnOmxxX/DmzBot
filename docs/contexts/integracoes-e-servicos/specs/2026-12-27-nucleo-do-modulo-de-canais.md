@@ -138,6 +138,8 @@ type Sent =
 | recusa `in-use`, ao lado de `banned`, `signed-out` e `credentials` | a credencial está certa, mas outro sistema já lê as mensagens da conta | 94 |
 | `unsupported` na mensagem (`sticker`, `location`, `contact`, `poll`, `other`) | quem manda algo que a conexão não lê recebe um aviso, sem turno | 94 |
 | `session`, `account`, recusa `unpaired`, estado `limited` e espera `paced` | sessão em muitas partes, troca de conta, pareamento que ninguém fez, conta que responde mas não inicia, e ritmo que protege a conta | 95 |
+| `can.soundAlone` e `signOut` | som que sai sem texto ao lado; ao remover o canal, tirar do serviço o que ele guarda deste servidor | 95 |
+| `risky` e `SetupField.limit` | o tipo que o serviço proíbe pede o aceite do risco a cada pareamento (`accept` em `…/connect`, recusado sem ele e gravado na auditoria); o limite de envio diz o padrão, o piso e o lado que afrouxa | 95 |
 | `leave`, `groups`, `quoted` e os avisos `left`, `moved` e `group` | o que a conta é e pode em cada grupo | 96 |
 | `find` e `mayResend` | achar quem tem um telefone; perguntar antes de entregar de novo o que o serviço pede | 97 |
 
@@ -148,7 +150,7 @@ Como as três conexões previstas cabem:
 | Entrada | busca, com o ponto em `cursor` | um socket por número | chamada HTTPS; responde 200 depois de `receive` |
 | Escreve primeiro | nunca; quem já escreveu ao bot pode receber outra (97) | livre, com a proteção da Q33 na conexão | só modelo, fora de 24 h |
 | Segredo | token | sessão, regravada a cada mensagem (L4) | token e chave de assinatura |
-| Grupo | existente; o que lê depende do papel do bot | existente, tudo | só os criados por ela |
+| Grupo | existente; o que lê depende do papel do bot | existente, tudo | nenhum: a 98 não entrega grupo (O8) |
 | Convite | link de início com token | link com texto pronto | link com texto pronto |
 
 O ritmo de cada serviço (mensagens por segundo, pausas da Q33) é da conexão: ela devolve `later`. A proteção da Q33 só vale para o que o bot inicia (I1), por isso `Outgoing` diz se é resposta.
@@ -170,7 +172,7 @@ Canal e bot ligam-se muitos para muitos. A ligação guarda o alvo (um bot, ou o
 | escrever a contato externo | `write-contact` | idem |
 | participar de grupos | `groups` | idem, 96; o modo é por grupo |
 | mídia | `media` | sim, nos dois sentidos |
-| administrar grupo | `manage-group` | idem, 96 |
+| administrar grupo | `manage-group` | nenhuma: fora da 96 (G14 da [spec dos grupos](2026-12-27-canais-em-grupo.md)); fica para mudança própria |
 
 Perfis são atalhos que preenchem as permissões: *Só responder*, *Conversa com arquivos*, *Conversa e avisos*, *Tudo, menos administrar grupo*. O perfil não é guardado: a leitura o deduz das permissões e mostra “personalizado” quando nenhum bate. Assim os dois nunca discordam.
 

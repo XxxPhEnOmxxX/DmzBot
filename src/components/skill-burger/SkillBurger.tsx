@@ -7,9 +7,10 @@ import type { BurgerLayer } from "../../../shared/skill-burger/layers";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import { rememberSavedRun, removeBurger, saveBurger, savedRun, type DraftView, type SavedWorkflow } from "@/lib/skill-burger";
+import { rememberSavedRun, removeBurger, saveBurger, savedRun, type DraftView, type JustSaved } from "@/lib/skill-burger";
 import { ServiceIcon } from "../ServiceIcon";
 import { DraftInputs, DraftSteps, replayLine, type InputChoices } from "./DraftSteps";
+import { NotRunNote } from "./NotRunNote";
 import { BurgerPill, PILL_ACTION, pillMarks, Sheen, WithCount } from "./BurgerPill";
 
 /** One layer's icon: the app's own mark, or a plain icon for a command, a file, a page or the AI. */
@@ -55,7 +56,7 @@ const ICON_BUTTON =
   "flex size-7 shrink-0 items-center justify-center rounded-lg text-ink-secondary outline-none transition-colors hover:bg-ink/[0.06] hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/60 motion-reduce:transition-none";
 const FIELD = "w-full min-w-0 rounded-md border border-hairline/60 bg-card px-1.5 py-0.5 text-ink outline-none focus:border-accent";
 
-type Saving = { state: "idle" } | { state: "saving" } | { state: "saved"; skill: SavedWorkflow } | { state: "undone" } | { state: "error"; message: string };
+type Saving = { state: "idle" } | { state: "saving" } | { state: "saved"; skill: JustSaved } | { state: "undone" } | { state: "error"; message: string };
 
 export function SkillBurger({ run, layers, draft, summary: initialSummary, canSave, busy = false, botId, threadId, onDismiss }: {
   /** The run this card is for, so a save is remembered when the card comes back. */
@@ -236,6 +237,7 @@ export function SkillBurger({ run, layers, draft, summary: initialSummary, canSa
       </ol>
       )}
 
+      <NotRunNote notRun={saved?.notRun} />
       {saved && (
         <div className="burger-bun burger-bun-bottom flex min-h-10 items-center rounded-b-[18px] rounded-t-[8px] bg-raised shadow-sm">
           <div className="flex w-full items-center gap-2 px-3 text-[13px]">

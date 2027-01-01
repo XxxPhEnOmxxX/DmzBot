@@ -39,7 +39,7 @@ vi.mock("./SidebarPopoverMenu", async (importOriginal) => ({
   },
 }));
 
-const { ChatMoreMenu, ChatHeaderMenu, PanelMoreMenu } = await import("./ChatMoreMenu");
+const { ChatMoreMenu, ChatHeaderMenu } = await import("./ChatMoreMenu");
 const { rememberLimits } = await import("@/lib/limit-resets");
 afterAll(() => vi.unstubAllGlobals());
 
@@ -82,7 +82,7 @@ describe("ChatMoreMenu, the round ⋯ for the bot panel", () => {
     expect(menu.ariaLabel).toBe("More");
     expect(menu.placement).toBeUndefined();
     expect(menu.trigger).toContain('data-testid="chat-more"');
-    expect(menu.trigger).toMatch(/class="[^"]*\bsize-9\b[^"]*\brounded-full\b[^"]*\bbg-composer\b[^"]*\bring-inset\b/);
+    expect(menu.trigger).toMatch(/class="[^"]*\bsize-9\b[^"]*\brounded-full\b[^"]*\bbg-composer\b[^"]*\binset-ring-1\b/);
     fixture.advanced = true;
     expect(menuOf(createElement(ChatMoreMenu, { bot })).trigger).toMatch(/class="[^"]*\bsize-9\b[^"]*\brounded-full\b[^"]*\bbg-raised\/50\b/);
   });
@@ -247,14 +247,6 @@ describe("ChatHeaderMenu, Advanced mode's header ⋯", () => {
     expect(keys(items)).toEqual(expect.arrayContaining(["new-thread", "threads"]));
     expect(items.find((item) => item.key === "threads")!.submenu).toHaveLength(2);
   });
-});
-
-it("the bot panel's ⋯, Simple mode's only one on a computer, starts and opens conversations too", () => {
-  const { items } = menuOf(createElement(PanelMoreMenu, { bot, className: "" }));
-  expect(keys(items).slice(0, 4)).toEqual(["find", "new-thread", "threads", "start-fresh"]);
-  items.find((item) => item.key === "new-thread")!.onSelect();
-  expect(fixture.dispatch).toHaveBeenCalledWith({ type: "newTask", botId: "pepper" });
-  expect(items.find((item) => item.key === "threads")!.submenu!.map((item) => item.label)).toEqual(["Our chat", "Untitled chat"]);
 });
 
 describe("Set as main thread, for the conversation on screen", () => {

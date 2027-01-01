@@ -1,7 +1,7 @@
 // Mid-turn sends wait here off the transcript (else they become the active leaf mid-turn) and survive Stop: stop-then-steer is the feature.
 
 import { newId } from "./contracts.ts";
-import { chatFollowups, saveChatFollowup, settleChatFollowups, type FollowupPayload } from "./message-db.ts";
+import { chatFollowups, rewriteChatFollowup, saveChatFollowup, settleChatFollowups, type FollowupPayload } from "./message-db.ts";
 import { assertQueueRoom, drainCoalesceHead } from "./admission.ts";
 import { spokenLineFields } from "./live-call-record.ts";
 import { workOriginSchema, type WorkOrigin } from "./peer-provenance.ts";
@@ -268,6 +268,18 @@ export function appendQueuedMessages(store: Pick<SteerStore, "appendMessage" | "
   return true;
 }
 
+/** Changes in place what waits in a conversation under a send, for words taken back before the engine was given them. */
+export function rewriteQueuedMessages(threadId: string, rewrite: (sendId: string, text: string) => string): void {
+  for (const item of queues.get(threadId)?.items ?? []) {
+    if (item.sendId === undefined) continue;
+    const text = rewrite(item.sendId, item.text), prompt = rewrite(item.sendId, item.prompt);
+    if (text === item.text && prompt === item.prompt) continue;
+    Object.assign(item, { text, prompt });
+    rewriteChatFollowup(item.messageId, text, prompt);
+    changed();
+  }
+}
+
 /** Takes out of a conversation's queue what `pick` wants, for it to go on elsewhere. */
 export function takeQueuedMessages<T>(botId: string, threadId: string, pick: (item: { sendId?: string; text: string }) => T | null): T[] {
   const entry = queues.get(threadId);
@@ -310,6 +322,8 @@ export function drainSteeredMessages(
   ) => void | Promise<void>,
   isBlocked?: (botId: string, threadId: string, head: SteerQueueHead) => boolean,
   lead?: FocusLead,
+  /** What keeps two waiting messages in separate turns, beyond who sent them; "" for nothing. */
+  apart?: (botId: string, sendId: string | undefined) => string,
 ): void {
   for (const [threadId, entry] of inWaitingOrder()) {
     // A drain nested in this one took it.
@@ -326,7 +340,7 @@ export function drainSteeredMessages(
     if (bot.busy || isBlocked?.(entry.botId, threadId, entry.items[0])) continue;
     // isBlocked can re-enter this drain; if a nested drain took this entry, it is stale.
     if (queues.get(threadId) !== entry) continue;
-    const group = drainCoalesceHead(entry.items, coalesceIdentity, (item) => item.queuedAt);
+    const group = drainCoalesceHead(entry.items, (item) => `${coalesceIdentity(item)}\n${apart?.(entry.botId, item.sendId) ?? ""}`, (item) => item.queuedAt);
     const ids = group.map((item) => item.messageId);
     settleChatFollowups(ids, "dispatching");
     const rest = entry.items.slice(group.length);

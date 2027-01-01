@@ -4,13 +4,13 @@ Um número descartável, lido pelo usuário no próprio celular. Tudo já foi pr
 
 ## Antes de começar
 
-Estado da `main` em 2026-12-29, quando este roteiro foi escrito. Cada item se confere de novo na hora.
+Estado em 2026-12-31, conferido no código e nos testes. **Não provado** com o WhatsApp real: a prova é do usuário.
 
 | Falta | Sem ele |
 | --- | --- |
-| WhatsApp por QR Code na lista de canais (`server/messengers/registry.ts`; P9 da 95) | nada começa |
-| Tela de conectar canal, com o aviso de risco e o código QR (T20 da 87) | nada começa |
-| Tela de vínculo e convite (T20 da 87) | os passos 4 e 5 só pela rota |
+| Uma versão com o WhatsApp na lista de canais e com a janela de 31/12. O ramo `prova/2026-12-27-94-95` (`9465860a6d`) tem a linha, mas não a janela: precisa ser juntado de novo antes | nada começa |
+
+Na janela: o passo 1 mostra o aviso de conexão não oficial e só libera “Conectar” com o aceite marcado, pedido a cada pareamento; no passo 2, se ninguém pareia a tempo, ela diz “Ninguém leu o código a tempo.” e, abaixo, que o pedido de chave de acesso ainda não é aceito; no passo 8 não há texto de tela; no 18, “Este número foi desconectado pelo celular. Conecte de novo.”
 
 Nesta VM só entram o usuário e quem ele chamar para o teste, pela regra de disco da [prova do Telegram](../../../../.superpowers/sdd/2026-12-27-94-telegram/prova-real.md).
 

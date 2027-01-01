@@ -1,20 +1,23 @@
 // The connection to WhatsApp by a paired phone, as the core sees it. The library runs in a thread of its own
 // (whatsapp-qr-line.ts); here are the account, the state and what goes on from the journal.
 import { MESSENGER_KIND } from "../../../shared/messengers.ts";
-import type { ConnectionState, DriverContext, Incoming, MediaLimits, MessengerAbilities, MessengerConnection, MessengerDriver, RefusedBecause } from "../driver.ts";
+import type { ConnectionState, DriverContext, Incoming, MediaLimits, MessengerAbilities, MessengerConnection, MessengerDriver, RefusedBecause, SetupField } from "../driver.ts";
 import { createIncomingFiles } from "./whatsapp-qr-files.ts";
 import { createGroupKeys } from "./whatsapp-qr-group-keys.ts";
 import { createJournal } from "./whatsapp-qr-journal.ts";
+import { PACE } from "./whatsapp-qr-pace.ts";
 import { openLink, type LineSays, type Link, type LinkOptions } from "./whatsapp-qr-link.ts";
-import { isGroupAddress, readNews } from "./whatsapp-qr-news.ts";
+import { isGroupAddress, readNews, type Entry } from "./whatsapp-qr-news.ts";
 import { createSending, type Sending } from "./whatsapp-qr-send.ts";
 import { createUnopened } from "./whatsapp-qr-unopened.ts";
 
 const KIND = MESSENGER_KIND.whatsappQr;
+const limit = (name: string, usual: number, least: number, looser: "under" | "over"): SetupField => ({ name, secret: false, optional: true, limit: { usual, least, looser } });
+const LIMITS = [limit("waitSeconds", PACE.gapMs[0] / 1000, 0, "under"), limit("perHour", PACE.perHour, 1, "over"), limit("newPerDay", PACE.newPerDay, 0, "over"), limit("warmDays", PACE.warmDays, 1, "under")];
 const FILE = 16e6, DOCUMENT = 100e6;
 const MEDIA: MediaLimits = { image: FILE, audio: FILE, voice: FILE, document: DOCUMENT };
 const can: MessengerAbilities = {
-  starts: "free", replyWindowMs: null, groups: "existing", groupReads: "all", tellsNewcomers: false, choices: 0, text: { max: 65_536, style: "messenger" },
+  starts: "free", replyWindowMs: null, groups: "existing", groupReads: "all", tellsNewcomers: true, choices: 0, text: { max: 65_536, style: "messenger" },
   media: { in: MEDIA, out: MEDIA }, soundAlone: true, signals: { read: true, typing: true }, extras: ["edits"], needsPublicAddress: false, sameIdOnRetry: true, opensBy: "text-link", service: "whatsapp",
 };
 
@@ -87,10 +90,17 @@ export function createWhatsAppQr({ thread, unopenedMs, speed, settleMs = SETTLE_
         }
       });
     }
+    /** After what was said of the group itself. Not kept: the core drops those of a group it does not know. */
+    function tellEntries(id: string, entries: Entry[]): void {
+      told = told.then(async () => {
+        const me = await known.promise;
+        for (const entry of entries) await context.receive({ is: "joined", bot: false, conversation: { id: `${me}/${id}`, kind: "group" }, ...entry });
+      }).catch(() => { console.warn(`channels: who came into a group could not be told (${context.channel.id})`); });
+    }
     /** What was asked of the thread and has no answer yet. */
     const asked = new Map<number, (value: Extract<LineSays, { say: "asked" }>["value"]) => void>();
     let asks = 0;
-    const ask = (order: { do: "groups" } | { do: "leave-group"; id: string }) => new Promise<Extract<LineSays, { say: "asked" }>["value"]>((done) => {
+    const ask = (order: { do: "groups" } | { do: "leave-group"; id: string } | { do: "find"; phone: string }) => new Promise<Extract<LineSays, { say: "asked" }>["value"]>((done) => {
       if (ending) return done(order.do === "groups" ? null : false);
       asked.set(++asks, done);
       link.order({ ...order, ask: asks });
@@ -155,6 +165,7 @@ export function createWhatsAppQr({ thread, unopenedMs, speed, settleMs = SETTLE_
       else if (what.say === "account") owned(what.lid, what.phone);
       else if (what.say === "group") tellGroup({ say: "room", id: what.id, what: "seen" });
       else if (what.say === "room") tellGroup(what);
+      else if (what.say === "entered") tellEntries(what.id, what.entries);
       else if (what.say === "asked") { asked.get(what.ask)?.(what.value); asked.delete(what.ask); }
       else if (what.say === "unopened") {
         // Not kept, it is only that nobody is told.
@@ -207,6 +218,18 @@ export function createWhatsAppQr({ thread, unopenedMs, speed, settleMs = SETTLE_
         if (!Array.isArray(found)) throw new Error("WhatsApp did not say which groups it is in.");
         return found.map(({ id, name }) => ({ id: `${account}/${id}`, ...(name ? { name } : {}) }));
       },
+      // Security: the phone goes to the thread and to WhatsApp, and is written down nowhere.
+      async find(phone) {
+        const counted = ending ? null : sending!.seek();
+        if (!counted) throw new Error("WhatsApp cannot be asked now.");
+        const found = await ask({ do: "find", phone: phone.replace(/\D/g, "") });
+        if (!Array.isArray(found)) throw new Error("WhatsApp did not say who has that phone.");
+        const lid = found[0]?.id;
+        if (lid === undefined) return null;
+        const conversation = `${account}/${lid}`;
+        counted.found(conversation);
+        return { id: lid, conversation };
+      },
       close: () => finish(null),
     };
   }
@@ -228,7 +251,7 @@ export function createWhatsAppQr({ thread, unopenedMs, speed, settleMs = SETTLE_
   return {
     kind: KIND,
     can,
-    setup: [{ name: "phone", secret: true, optional: true }, ...["waitSeconds", "perHour", "newPerDay", "warmDays"].map((name) => ({ name, secret: false, optional: true as const }))],
+    setup: [{ name: "phone", secret: true, optional: true }, ...LIMITS], risky: true,
     // Security: whether one id is the same person to two numbers is not documented, so no link counts on it.
     identitySpace: ({ id }) => `${KIND}/${id}`,
     link: ({ address }, text) => (address ? `https://wa.me/${address}?text=${encodeURIComponent(text)}` : null),

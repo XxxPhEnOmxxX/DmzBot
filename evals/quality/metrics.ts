@@ -65,10 +65,11 @@ export function rowMetrics(rows: readonly Row[]): Pick<RunResult, "turns" | "ste
   };
 }
 
-export function toolNames(dataDir: string): string[] {
-  const spans = jsonLines<{ id: string; kind: string; name?: string; startedAt: number }>(join(dataDir, "usage", "spans"), /^\d{4}-\d{2}-\d{2}\.jsonl$/);
+/** `ran`: leaves out the calls that were refused, failed or never ended. */
+export function toolNames(dataDir: string, ran = false): string[] {
+  const spans = jsonLines<{ id: string; kind: string; name?: string; status?: string; startedAt: number }>(join(dataDir, "usage", "spans"), /^\d{4}-\d{2}-\d{2}\.jsonl$/);
   return [...new Map(spans.map((span) => [span.id, span])).values()]
-    .filter((span) => span.kind === "tool" && span.name)
+    .filter((span) => span.kind === "tool" && span.name && (!ran || span.status === "ok"))
     .sort((a, b) => a.startedAt - b.startedAt)
     .map((span) => span.name!);
 }

@@ -67,6 +67,19 @@ export function inventoryDiffers(identity: string, checked: Record<string, Compa
   });
 }
 
+const readers = new Set<(identity: string, services: Record<string, ComparedService>) => void>();
+/** Told of every complete read of any installation's accounts; `identity` says whose. */
+export function onInventoryRead(listener: (identity: string, services: Record<string, ComparedService>) => void): void {
+  readers.add(listener);
+}
+export function inventoryRead<Service extends ComparedService>(identity: string, inventory: KeptInventory<Service>): KeptInventory<Service> {
+  if (inventory.complete) for (const listener of readers) {
+    // Who asked for the accounts gets them whatever a listener does; the next read tells it again.
+    try { listener(identity, inventory.services); } catch { console.warn("connected apps: what listens to a read of the accounts failed"); }
+  }
+  return inventory;
+}
+
 /** How many times a connection was started or removed here, or seen to have changed, since this process started. */
 export const connectionChanges = (): number => forgotten;
 /** A connection of this installation's own was started here: its sign-in may still be open. */

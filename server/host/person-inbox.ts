@@ -513,9 +513,13 @@ export function createPersonInbox(deps: PersonInboxDeps) {
       if (item) { item.about = about; save(); }
       return item;
     },
-    /** What these notices were about has ended: they are done, and nobody is told. */
-    over(about: string): void {
-      const ended = items.filter((item) => item.about === about);
+    /** What is still going on of what was told with an `about` that starts so. */
+    ongoing(prefix: string): { about: string; person: string }[] {
+      return items.flatMap((item) => (item.about?.startsWith(prefix) ? [{ about: item.about, person: item.person }] : []));
+    },
+    /** What these notices were about has ended, for `person` alone when named: they are done, and nobody is told. */
+    over(about: string, person?: string): void {
+      const ended = items.filter((item) => item.about === about && (!person || item.person === person));
       if (!ended.length) return;
       for (const item of ended) { delete item.about; item.done = true; item.seen = true; }
       save();
@@ -608,6 +612,19 @@ export function createPersonInbox(deps: PersonInboxDeps) {
       let changed = false;
       for (const item of items) if (item.person === person && item.threadId === threadId && !item.seen) { item.seen = true; changed = true; }
       if (changed) { save(); touch(threadId); }
+    },
+    /** Whether the person marked this line done. */
+    done(person: string, id: string): boolean {
+      return items.some((item) => item.person === person && item.id === id && item.done === true);
+    },
+    /** A line of this inbox changed in the conversation: whoever shows the list reads it again. */
+    refresh: (threadId: string): void => touch(threadId),
+    /** Before these conversations are deleted: the words kept of their lines go first; throws when they cannot. */
+    forgetThreads(threadIds: readonly string[]): void {
+      const kept = items.filter((item) => !threadIds.includes(item.threadId));
+      if (kept.length === items.length) return;
+      writeFileAtomic(file, `${JSON.stringify({ version: 1, homes, items: kept })}\n`, { mode: 0o600 });
+      items = kept;
     },
     /** The person left: their inbox and what waited in it are forgotten. */
     forget(person: string): void {

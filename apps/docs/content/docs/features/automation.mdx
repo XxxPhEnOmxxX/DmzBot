@@ -133,6 +133,12 @@ External event content is untrusted; it does not grant the bot extra permissions
 
 When a bot creates a webhook automation from chat, it gets the private address in the result, and it can ask for it again later, so it can paste the address into the other app's setup itself instead of asking you to use **Copy address**. Only the bot the automation belongs to gets it, or a Chief of Staff that can reach that bot (bots with a different audience on a shared workspace cannot), and only in a conversation you drive: never in a run that a webhook or app event started, and never in a My Cloud conversation a guest drives. The address stays in that tool result; chat transcripts, step details and logs show it masked, and the Automations page keeps the secret hidden until you press **Show**. **Copy address** copies the same address the bot has, so copying never breaks a setup; **Replace address** makes a new one and the old one stops working.
 
+## Channel triggers
+
+A conversation channel can also wake a bot without anyone calling it: when a linked member writes a chosen word in a group the bot follows, when someone joins a group, or when the channel itself stops working. A trigger is set up on the channel's link in the Studio, and whoever turns it on says first what the bot may do alone. The group triggers work with no files, commands, browser or search, and reach only the connections marked for that group.
+
+No conversation channel of an outside service is available in this release, and the group triggers also wait for the modes in which the bot reads a whole group.
+
 ## Reaching a local webhook
 
 On My Cloud there is nothing to set up: webhooks use the workspace's own address. The Webhooks panel shows `https://` plus the workspace's hostname followed by `/hooks/` and the endpoint, and only those hook paths are passed to the receiver. The same is true of a hosted workspace.

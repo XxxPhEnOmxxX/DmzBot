@@ -12,6 +12,7 @@ import { fixtureFetch, type FixtureCaller } from "./testing/fixture-fetch.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { seedFixturePerson } from "./testing/server-fixture.ts";
 import { appendUsage } from "./usage-ledger.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 it("tells exact headroom in the owner's private turn, only how full the cap is in a member's, and keeps restricted usage out of it", async () => {
   const folder = mkdtempSync(join(tmpdir(), "dmz-bot-usage-e2e-"));
@@ -24,7 +25,7 @@ it("tells exact headroom in the owner's private turn, only how full the cap is i
     const request = (path: string, init: RequestInit = {}, as: FixtureCaller = fixture!.auth!) =>
       fixtureFetch(url + path, { ...init, headers: { "content-type": "application/json", ...init.headers } }, as);
     const create = async (name: string) => {
-      const response = await request("/api/bots", { method: "POST", body: JSON.stringify({ name }) });
+      const response = await request("/api/bots", { method: "POST", body: JSON.stringify(withOnly({ name }, "setup")) });
       expect(response.status).toBe(201);
       return (await response.json() as { bot: { id: string; threadId: string } }).bot;
     };

@@ -108,11 +108,15 @@ describe("a channel's node", () => {
     expect(host.querySelector("[data-channel-author]")).toBeNull();
   });
 
-  it("opens today's editor for an entry channel", async () => {
-    const opened: string[] = [];
-    await draw((props) => h(ChannelNode, { ...props, view: { ...props.view, nodes: [{ id: "event-channel:e9", kind: "event-channel", name: "Orders", state: "on", can: [] }] }, node: "event-channel:e9", onOpenEvent: (id: string) => opened.push(id) }));
-    await press(button(t("studio.channels.openEvent")));
-    expect(opened).toEqual(["e9"]);
+  it("says until when its service lets it start nothing, to whoever sees it", async () => {
+    channels = [channel({ kind: "whatsapp-qr", manages: false, limited: { until: Date.UTC(2027, 0, 2, 14) } })];
+    await node();
+    expect(document.body.textContent).toMatch(/WhatsApp has limited this number until .*2.*\. Replies go on; the bot does not start conversations\./);
+  });
+
+  it("asks nothing and offers no editor of an entry channel to who may change none of it", async () => {
+    await draw((props) => h(ChannelNode, { ...props, view: { ...props.view, nodes: [{ id: "event-channel:e9", kind: "event-channel", name: "Orders", state: "on", can: [] }] }, node: "event-channel:e9" }));
+    expect(button(t("studio.channels.openEvent"))).toBeUndefined();
     expect(calls).toEqual([]);
   });
 
@@ -135,6 +139,9 @@ describe("a channel's node", () => {
     await press(button(t("studio.channels.remove")));
     expect(document.body.textContent).toContain(t("studio.move.final"));
     expect(applied()).toEqual([{ op: "remove_channel", channel: "c1", revision: 7 }]);
+    // A card that is not a group's keeps the common word and colour.
+    expect(button(t("studio.move.apply"))!.className).toContain("ui-button-primary");
+    expect(button(t("studio.move.apply"))!.className).not.toContain("bg-danger");
     await press(button(t("studio.move.apply")));
     expect(applied()).toHaveLength(2);
     expect(reload).toHaveBeenCalled();
@@ -147,7 +154,7 @@ describe("a channel's node", () => {
     expect(button(t("studio.channels.remove"))).toBeUndefined();
     expect(button(t("studio.channels.link"))).toBeUndefined();
     expect(button(t("studio.channels.rename"))).toBeUndefined();
-    expect(host.textContent).toContain(t("studio.why.connections"));
+    expect(host.textContent).toContain(t("studio.channels.readOnly"));
   });
 
   it("renames it and links another bot", async () => {
@@ -230,6 +237,13 @@ describe("a link between a bot and a channel", () => {
     expect(document.body.textContent).toContain("Ana");
     await press(button(t("studio.channels.strangers")));
     expect(applied()).toEqual([{ op: "change_link", channel: "c1", revision: 7, link: "l1", strangers: false }]);
+  });
+
+  it("says a person answers for unknown people when the server gives no name", async () => {
+    channels = [channel({ links: [link({ strangers: true, mandate: { classes: [], native: "refused", outside: "refuse" }, mandateBy: null })] })];
+    await node();
+    await open();
+    expect(document.body.textContent).toContain("Unknown people are answered. A person answers for this.");
   });
 
   it("has no unknown people on a channel of someone's own", async () => {
@@ -400,6 +414,17 @@ describe("what an open channel opens", () => {
     expect(button("Contacts")).toBeTruthy();
     expect(button("Connect")).toBeUndefined();
     expect(button("Test conversation")).toBeUndefined();
+  });
+
+  it("shows what bots started there to who manages it, and to nobody else", async () => {
+    await node();
+    await press(button("Started by bots"));
+    expect(document.querySelector("[data-studio-modal] h2")!.textContent).toBe("Conversations bots started");
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    channels = [channel({ manages: false })];
+    await node();
+    expect(button("Started by bots")).toBeUndefined();
   });
 
   it("has no test conversation for a real service, or while off", async () => {

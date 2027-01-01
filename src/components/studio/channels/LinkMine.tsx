@@ -16,8 +16,9 @@ const NOTE = "text-[13px] leading-[18px] text-ink-secondary";
 const BUTTON = "ui-button ui-button-sm touch:min-h-11";
 
 /** A person's own accounts on the channels: asking for a code, and the yes or no to who sent one. `channel`: of that one alone.
- * `embedded`: inside something else, where it takes no room while there is nothing to offer. */
-export function LinkMine({ channel, embedded }: { channel?: string; embedded?: boolean }) {
+ * `embedded`: inside something else, where it takes no room while there is nothing to offer. `pendingOnly`: what is linked
+ * is listed by who holds this, and only what still waits is offered. */
+export function LinkMine({ channel, embedded, pendingOnly }: { channel?: string; embedded?: boolean; pendingOnly?: boolean }) {
   const { ask, dialog } = useReauth();
   const [mine, setMine] = useState<Mine | null>(null), [failed, setFailed] = useState(false), [refused, setRefused] = useState<string | null>(null);
   const [issued, setIssued] = useState<MessengerCode | null>(null), [proving, setProving] = useState<string | null>(null), [emailCode, setEmailCode] = useState("");
@@ -69,7 +70,7 @@ export function LinkMine({ channel, embedded }: { channel?: string; embedded?: b
 
   if (!mine) return failed ? <LoadFailed onRetry={() => void load()} className="p-3" /> : embedded ? null : <Loading className="p-3" />;
   const mineOf = (of: string) => channel === undefined || of === channel;
-  const codes = mine.codes.filter((one) => mineOf(one.channel)), offered = mine.channels.filter((one) => mineOf(one.id)).toSorted((one, other) => Number(Boolean(other.asked)) - Number(Boolean(one.asked)));
+  const codes = mine.codes.filter((one) => mineOf(one.channel)), offered = mine.channels.filter((one) => mineOf(one.id) && !(pendingOnly && one.linked && !one.again)).toSorted((one, other) => Number(Boolean(other.asked)) - Number(Boolean(one.asked)));
   const shown = issued && codes.some((one) => one.id === issued.id && !one.from) ? issued : null;
 
   if (embedded && !failed && !refused && codes.length === 0 && offered.length === 0) return null;

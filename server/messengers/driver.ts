@@ -41,7 +41,8 @@ export interface MessengerAbilities {
   service?: string;
 }
 
-export interface SetupField { name: string; secret: boolean; optional?: true }
+/** `limit`: a whole number of at least `least`, `usual` when left blank; `looser` is the side of `usual` that asks more of the service. */
+export interface SetupField { name: string; secret: boolean; optional?: true; limit?: { usual: number; least: number; looser: "under" | "over" } }
 
 /** A channel, to its connection. `settings` holds the setup fields that are not secret, and `address` what a connection of
  * it last said by `DriverContext.address`. */
@@ -60,6 +61,8 @@ export interface MessengerDriver {
   can: MessengerAbilities;
   /** What the screen asks to connect a channel. */
   setup: readonly SetupField[];
+  /** Its service forbids what it does: whoever connects accepts the risk, each time. */
+  risky?: true;
   /** Where a person's id is theirs alone: two channels of one space see the same person under the same id. */
   identitySpace(channel: MessengerRef): string;
   /** The HTTPS address that opens a conversation with the channel, with `text` ready to send or, by a start link, as its
@@ -110,6 +113,9 @@ export interface DriverContext {
   /** What `link` needs and only an open connection learns, such as the account's public name. Kept until the credential
    * changes. */
   address(value: string): void;
+  /** The name the service confirmed for the account, each time it is read; empty when it confirmed none. Security: it is
+   * the service's own text, shown to who manages the channel alone, and neither stored nor logged. */
+  accountName(value: string): void;
   /** Said by a connection that can tell which account it is of, before `open` resolves; the service's own id of it. What it
    * gives is a notebook of that account, which outlives the session. Throws when the channel was of another account and
    * nobody asked to connect it: the channel is `signed-out`, and the connection lets go. */
@@ -150,6 +156,10 @@ export interface MessengerConnection {
    * Only where the service tells. Rejects when it could not ask. Privacy: it writes to nobody, and the core asks it only of
    * someone a person ordered written to, for a service holds many such questions against the account. */
   find?(phone: string): Promise<{ id: string; conversation: string } | null>;
+  /** Where a phone, in full international form, is written to, at a service that does not tell who has one: nothing is
+   * asked of it, and nothing here says anybody is there. Who is found so is only theirs once the service says their id.
+   * Never beside `find`. */
+  byPhone?(phone: string): { id: string; conversation: string };
   /** Takes the bot's account out of a group. False when it could not, and it may still be there. */
   leave?(conversation: string): Promise<boolean>;
   /** The groups the account is in, where the service lists them. Rejects when it could not ask. */
@@ -232,6 +242,8 @@ export type Incoming = Envelope & (
   }
   | { is: "edit"; of: string; text: string }
   | { is: "delete"; of: string }
+  /** They blocked the bot, in their direct conversation: it counts as asking for no more (2026-12-27-97). */
+  | { is: "blocked" }
   /** `reaction` null: taken back. */
   | { is: "reaction"; of: string; reaction: string | null }
   /** Someone entered the group: the bot's own account, or `from`. */

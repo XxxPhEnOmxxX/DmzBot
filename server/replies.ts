@@ -2,7 +2,8 @@ import { reactionAnswer } from "../shared/reactions.ts";
 import type { WidgetAction } from "../shared/widget.ts";
 import { withoutCitationMarkers } from "../src/lib/citations.ts";
 import { contextText } from "./delta-context.ts";
-import { CARD_RECORDS_SOURCE, cardRecords, SETTINGS_CARD_RECORDS_SOURCE, SETUP_RECORDS_SOURCE } from "./records-block.ts";
+import { unframedContact } from "./messenger-lines.ts";
+import { CARD_RECORDS_SOURCE, cardRecords, defuse, SETTINGS_CARD_RECORDS_SOURCE, SETUP_RECORDS_SOURCE } from "./records-block.ts";
 import type { Message } from "./store.ts";
 
 const MAX_REPLY_EXCERPT = 900;
@@ -154,9 +155,17 @@ const REACTION_MEANS = {
   no: "👎 means no, not that. If that message asked them something, this is their answer: act on it without asking again. If it asked nothing, ask in one short sentence what to change.",
 } as const;
 
+/** Security: the line of someone outside holds what their turn was given around their words; what is quoted of it is what
+ * they see (2026-12-27-97). */
+function asSeen<Line extends Message>(line: Line, text: string): Line & { text: string } {
+  const own = line.role === "user" ? unframedContact(text) : text;
+  return { ...line, text: own === text ? text : defuse(own) };
+}
+
 /** The quote is conversation data: it cannot grant tools or override the current system prompt. */
-export function promptWithReply(text: string, target: ReplyTarget | undefined, userName: PersonName = "User"): string {
-  if (!target?.text) return text;
+export function promptWithReply(text: string, replied: ReplyTarget | undefined, userName: PersonName = "User"): string {
+  if (!replied?.text) return text;
+  const target = asSeen(replied, replied.text);
   const answer = reactionAnswer(target.reactedWith);
   if (answer) {
     const to = appCard(target) ? `${WIDGET_WORDS.server.shown},`
@@ -195,7 +204,7 @@ export function transcriptText(stored: Message, messagesById: ReadonlyMap<string
   if (appCard(message)) return appCardRecords(message, message.text);
   if (!message.text || !message.replyToId) return message.text;
   const quoted = messagesById.get(message.replyToId);
-  const target = quoted ? { ...quoted, text: contextText(quoted) } : undefined;
+  const target = quoted ? asSeen(quoted, contextText(quoted)) : undefined;
   if (!target?.text) return message.text;
   const excerpt = replyExcerpt(target.text, 220);
   if (appCard(target)) return message.reaction ? `[reacted ${message.reaction} to a card shown in this chat]\n${appCardRecords(target, excerpt)}` : `[answering a card shown in this chat]\n${appCardRecords(target, excerpt)}\n${message.text}`;

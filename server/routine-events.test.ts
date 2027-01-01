@@ -334,3 +334,96 @@ describe("event runs without a subject or a batch", () => {
     expect(run(h.manager, free.id).status).toBe("running");
   });
 });
+
+describe("the phone an outside event brought, kept for its run", () => {
+  const PHONE = "+55 11 98888-7777", OTHER = "+55 11 97777-6666";
+  const kept = (value: unknown) => [{ type: null, at: null, outside: true, fields: [{ name: "data.customer.phone", value }] }];
+  const event = (h: Harness, data: unknown, webhookId = "hook") => h.manager.enqueueWebhook({ ...base, webhookId, prompt: "Handle it", deliveryId: `phone-${++deliveries}`, data });
+  const body = (phone: unknown) => ({ data: { customer: { phone, name: "Ana" } } });
+  function sourced(field: string | null = "data.customer.phone") {
+    const h = harness();
+    h.options.sourceField = (id) => (id === "hook" ? field ?? undefined : undefined);
+    return { ...h, manager: h.reopen() };
+  }
+
+  it("is only the value at the declared path, and only while the run is open", async () => {
+    const h = sourced(), { id } = event(h, body(PHONE)), other = event(h, body(OTHER));
+    await h.manager.tick();
+    expect(h.manager.sourceEvents(id)).toEqual(kept(PHONE));
+    expect(h.manager.sourceEvents(other.id)).toEqual(kept(OTHER));
+    expect(JSON.stringify(h.manager.listRuns())).not.toContain("outside");
+    done(h, run(h.manager, id).threadId!);
+    expect(h.manager.sourceEvents(id)).toBeNull();
+    h.manager.close();
+    expect(h.disk()).not.toContain("98888-7777");
+  });
+
+  it.each([
+    ["no path declared", null, body(PHONE)],
+    ["another path", "data.customer.mobile", body(PHONE)],
+    ["a list on the way", "data.customer.0.phone", { data: { customer: [{ phone: PHONE }] } }],
+    ["more than five levels", "a.b.c.d.e.f", { a: { b: { c: { d: { e: { f: PHONE } } } } } }],
+    ["an object there", "data.customer", body(PHONE)],
+    ["a text too long to be a phone", "data.customer.phone", body(`call me at ${PHONE} when you can, thanks a lot`)],
+    ["a payload that is text", "data.customer.phone", PHONE],
+  ])("is nothing with %s", async (_name, field, data) => {
+    const h = sourced(field), { id } = event(h, data);
+    await h.manager.tick();
+    expect(h.manager.sourceEvents(id)).toEqual([]);
+  });
+
+  it("is kept over a restart while the run waits its turn", async () => {
+    const h = sourced(), { id } = event(h, body(PHONE));
+    h.manager.close();
+    const again = h.reopen();
+    await again.tick();
+    expect(again.sourceEvents(id)).toEqual(kept(PHONE));
+  });
+
+  it("adds up for events that joined one run", async () => {
+    const h = sourced(), { id } = event(h, body(PHONE));
+    expect(h.manager.mergeIntoQueuedRun("hook", "joined", false, (prompt) => `${prompt}!`, undefined, body(OTHER))).toEqual({ id });
+    await h.manager.tick();
+    expect(h.manager.sourceEvents(id)).toEqual([...kept(PHONE), ...kept(OTHER)]);
+  });
+});
+
+describe("what a run that carries events keeps of its turn", () => {
+  // Privacy: the term and deleting a group reach a trigger's conversations, not this record (2026-12-27-99).
+  it("is none of what the turn said, asked or wanted to do: that stays in the conversation alone", async () => {
+    const h = harness(), ids = ["mt_said", "mt_asks", "mt_wants"].map((ref) => batch(h, ref, ref).id);
+    await h.manager.tick();
+    const [said, asks, wants] = ids.map((id) => run(h.manager, id).threadId!);
+    const hear = (threadId: string, event: object) => h.manager.handleRuntimeEvent({ eventId: `e-${threadId}`, provider: "fake", threadId, createdAt: new Date(START).toISOString(), ...event } as never);
+    hear(said!, { type: "item.completed", itemId: "i", itemType: "assistant_text", text: "GROUP-WORDS" });
+    done(h, said!);
+    hear(asks!, { type: "request.opened", requestId: "q", requestType: "user-input", summary: "GROUP-WORDS?", questions: [{ question: "GROUP-WORDS?" }] });
+    hear(wants!, { type: "request.opened", requestId: "p", requestType: "permission", tool: "shell", summary: "echo GROUP-WORDS" });
+    expect(ids.map((id) => run(h.manager, id).status)).toEqual(["completed", "waiting", "waiting"]);
+    expect(h.disk()).not.toContain("GROUP-WORDS");
+  });
+});
+
+describe("the failure words of a trigger's run, when its conversation goes", () => {
+  it("leave the record, and nobody else's do", async () => {
+    const h = harness(), ids = [["mt_gone", "a"], ["mt_stays", "b"], ["channel-batch", "c"]].map(([ref, subjectRef]) => batch(h, subjectRef!, ref!).id);
+    await h.manager.tick();
+    const [gone, stays, channel] = ids.map((id) => run(h.manager, id).threadId!);
+    for (const [thread, words] of [[gone!, "GONE-WORDS"], [stays!, "STAYS-WORDS"], [channel!, "CHANNEL-WORDS"]] as const) h.manager.failThread(thread, words, { cause: "refused" });
+    h.manager.forgetTriggerFailures([gone!, channel!]);
+    expect(run(h.manager, ids[0]!)).toMatchObject({ status: "failed" });
+    expect(run(h.manager, ids[0]!).error).toBeUndefined();
+    h.manager.close();
+    expect(h.disk()).not.toContain("GONE-WORDS");
+    for (const words of ["STAYS-WORDS", "CHANNEL-WORDS"]) expect(h.disk()).toContain(words);
+  });
+
+  it("leave it too while it waits to try again", async () => {
+    const h = harness(), id = batch(h, "a", "mt_again").id;
+    await h.manager.tick();
+    const thread = run(h.manager, id).threadId!;
+    crash(h, thread);
+    h.manager.forgetTriggerFailures([thread]);
+    for (const field of ["error", "errorParams", "attention", "attentionParams"] as const) expect(run(h.manager, id)[field], field).toBeUndefined();
+  });
+});

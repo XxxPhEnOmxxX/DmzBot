@@ -49,7 +49,7 @@ export type PersonalPolicy = "allow" | "forbid" | { only: string[] };
 /** "called": it reads what calls it. "follows": it reads everything, and speaks when called. "acts": it also speaks first. */
 export const GROUP_MODES = ["called", "follows", "acts"] as const;
 /** Whether a bot may read all of a group yet ("follows", "acts"): the server refuses it and the screen leaves it off. */
-export const WHOLE_READS = false;
+export const WHOLE_READS = true;
 export type GroupMode = (typeof GROUP_MODES)[number];
 /** "pending": nobody decided on it. "refused": the bot leaves, and says nothing if it is put back. "stopped": the bot reads and answers nothing, and is
  * still there, also when it was to be taken out and the service did not let it leave. "out": it is not there. */
@@ -64,6 +64,8 @@ export type GroupMark = (typeof GROUP_MARKS)[number];
 export interface GroupBot { bot: string; why?: "permission" | "engine" }
 
 /** A group as the Studio shows it, under its channel; never what was written there. */
+/** A group as who only sees the channel is told of it: what it is, and who answers for it. */
+export type MessengerGroupSummary = Pick<MessengerGroupView, "id" | "name" | "state" | "mode" | "bots" | "responsible"> & Partial<MessengerGroupView>;
 export interface MessengerGroupView {
   /** The channels' own id of it, never the service's. */
   id: string;
@@ -75,8 +77,10 @@ export interface MessengerGroupView {
   /** The first is who answers when nobody else was asked. */
   bots: string[];
   tools: { bot: string; connection: string; mark: GroupMark }[];
-  /** The name of who answers for it. */
+  /** The name of who answers for it; null with nobody, and for a reader who does not see that person. */
   responsible: string | null;
+  /** Someone answers for it whom this reader does not see. */
+  hiddenResponsible?: true;
   /** Whether the service lets the bot read all of it, and write there; absent while it did not say. */
   readsAll?: boolean;
   writes?: boolean;
@@ -84,6 +88,12 @@ export interface MessengerGroupView {
   waiting?: number;
   lastAt: number;
   initiativePaused: boolean;
+  /** The group has not been told yet, so nothing is read or answered there. */
+  presenting?: true;
+  /** Of one that is out: the bot was already leaving when it was authorized. */
+  leftWhileAuthorized?: true;
+  /** The bot is still in it: it leaves once the channel is back. */
+  leaveOwed?: true;
   batch: { size: number; minutes: number };
   /** Sent back with each change. */
   revision: number;
@@ -130,8 +140,10 @@ export interface MessengerTriggerView {
   instructions?: string;
   state: TriggerStanding["is"];
   why?: string;
-  /** What who answers for it is called; null once they are gone. */
+  /** What who answers for it is called; null once they are gone, and for a reader who does not see that person. */
   responsible: string | null;
+  /** Someone answers for it whom this reader does not see. */
+  hiddenResponsible?: true;
   /** How many it took in the last day, and how many came past its brake since its last work. */
   day: number;
   dropped: number;
@@ -157,6 +169,8 @@ export interface MessengerStartView {
   /** They had never written. */
   fresh: boolean;
   state: "waiting" | "sent" | "failed" | null;
+  /** Of one that went: as written text or by an approved template. Null when it has not, or nothing says which. */
+  left: "free" | "template" | null;
   /** While it waits: when it is tried next. */
   until: number | null;
   /** Why it did not leave (server/messengers/outbox.ts, `Undelivered`). */
@@ -192,9 +206,19 @@ export interface MessengerView {
   /** It has links to bots the reader does not see. */
   hidden: boolean;
   /** Its groups, and which of its bots may go to one, for who manages it. `hidden`: one has bots the reader does not see. */
-  groups?: (MessengerGroupView & { hidden?: true })[];
+  /** To who only answers for the unit of the channel, each group has nothing but what MessengerGroupSummary requires. */
+  groups?: (MessengerGroupSummary & { hidden?: true })[];
   groupBots?: GroupBot[];
+  /** What the service calls the account, to who manages the channel alone. */
+  address?: string;
+  /** The name the service confirmed for the account, to who manages the channel alone. */
+  accountName?: string;
+  /** Its service lets it start nothing, until `until` when it said. */
+  limited?: { until: number | null };
 }
+
+/** How long what waits for the person to write again is kept before it is given up (messengers/outbox.ts). */
+export const WINDOW_HELD_DAYS = 7;
 
 /** A message the service approved beforehand, turned on for the bots of a channel as it was seen then (`mark`: of its
  * text). `reminder`: the one that says something waits. */
@@ -222,10 +246,15 @@ export interface MessengerCode { id: string; code: string; link: string | null; 
 /** As `GET /api/messengers/kinds` answers, of what a screen uses. */
 export interface MessengerKindView {
   kind: string;
-  fields: readonly { name: string; secret: boolean; optional?: true }[];
+  fields: readonly { name: string; secret: boolean; optional?: true; limit?: { usual: number; least: number; looser: "under" | "over" } }[];
   simulated: boolean;
-  can?: { groups?: string; tellsNewcomers?: boolean };
+  /** Whoever connects accepts, each time, a risk the service puts on the account. */
+  risky?: true;
+  can?: { groups?: string; tellsNewcomers?: boolean; starts?: "free" | "template" | "never" };
   gaps?: PermissionGaps;
+  /** False: a new channel of this kind cannot be registered on this server, and `why`. */
+  available?: boolean;
+  why?: "public-address";
 }
 
 /** As `GET /api/messengers/<id>/pairing` answers: how the connection is doing, and what the person does to pair it. Why it
@@ -239,6 +268,8 @@ export interface MessengerPairing {
 export interface MessengerContactView {
   id: string; name: string | null; phoneEnd: string | null; firstAt: number; lastAt: number | null; linked: boolean;
   person: { id: string; name: string } | null; blocked: ("admin" | "asked")[]; barredBy?: "phone";
+  /** `name` was given by who asked for the message, and the service told none since. */
+  nameSaid?: true;
 }
 export interface MessengerContactsPage { contacts: MessengerContactView[]; next: string | null }
 

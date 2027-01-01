@@ -20,7 +20,7 @@ const PICTURED = bot({ avatarUrl: "/api/attachments/cat.webp", avatarCrop: "circ
 
 let host: HTMLDivElement, root: Root;
 const patch = vi.fn();
-const draw = (of: Bot = bot()) => flushSync(() => root.render(h(AvatarEditorCard, { key: of.avatarUrl ?? "none", bot: of, inModal: true, onPatch: patch, onClose: vi.fn() })));
+const draw = (of: Bot = bot()) => flushSync(() => root.render(h(AvatarEditorCard, { key: of.avatarUrl ?? "none", bot: of, onPatch: patch })));
 const $ = (selector: string) => host.querySelector<HTMLButtonElement>(selector)!;
 const press = (selector: string) => flushSync(() => $(selector).click());
 

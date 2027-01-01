@@ -1,6 +1,6 @@
 # Plano — Mudanças com consequência e ligações no mapa (2026-12-27-88)
 
-**Aprovado pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).** [Spec](../specs/2026-12-27-mudancas-com-consequencia-e-ligacoes.md), aprovada por ele em 2026-12-28, com U1 a U6 decididas pelo usuário no mesmo dia · [registro](../../../changes/registro/2026-12-27-88.md) · [ledger](../../../../.superpowers/sdd/2026-12-27-88-mudancas-e-ligacoes/ledger.md).
+**Aprovado pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).** [Spec](../specs/2026-12-27-mudancas-com-consequencia-e-ligacoes.md), aprovada por ele em 2026-12-28, com U1 a U6 decididas pelo usuário no mesmo dia; as decisões de 2026-12-31 sobre o que o plano deixou em aberto estão no [relatório](../../../../.superpowers/sdd/2026-12-27-88-mudancas-e-ligacoes/report.md) · [registro](../../../changes/registro/2026-12-27-88.md) · [ledger](../../../../.superpowers/sdd/2026-12-27-88-mudancas-e-ligacoes/ledger.md).
 
 **Objetivo:** mudar a estrutura no mapa vendo o efeito antes, ativar uma equipe só quando estiver pronta, ligar bots por uma linha e desfazer qualquer mudança, uma a uma.
 
@@ -188,8 +188,8 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 ### T17 — Soltar ferramenta sobre um bot e conexão que falta [srv] [loc]
 
 - **Depende da 89 na `main`:** T7 (`connect_bot`), T8 (registro do que falta) e T15 (família de capacidades no mapa). Segue as respostas do usuário à 89.
-- **Arquivos:** `src/lib/studio/drag.ts`, `src/components/studio/StudioMoves.tsx`, `server/studio/missing.ts` e testes.
-- **Teste vermelho:** soltar sobre o bot abre a prévia do `connect_bot` e nada mais grava; recurso ainda não concedido diz quem concede; quem não pode vê o bot esmaecido, com o motivo da 89; `missing` do bot aparece na lista da equipe só a quem gerencia, com o nome do bot só se ele o vê.
+- **Arquivos:** `src/lib/studio/drag.ts`, `src/components/studio/{StudioMoves,AssemblyNote}.tsx`, `shared/group-missing.ts`, `server/studio/{structure,operations,unconnected}.ts` e testes.
+- **Teste vermelho:** soltar sobre o bot abre a prévia de `release_resource` no nó dele e nada mais grava; bot que já tem a ferramenta, ou que a pessoa não pode receber, esmaece com o motivo (emenda de 2026-12-31); `missing` do bot aparece na lista da equipe só a quem gerencia, com o nome do bot só se ele o vê.
 
 ### T18 — Fechamento [ds]
 

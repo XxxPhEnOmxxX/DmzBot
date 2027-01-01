@@ -10,6 +10,7 @@ function fixture(over: Partial<DeletedRunsDeps["coordinator"]> = {}, asks = (): 
   };
   const deps = {
     store, language: () => "en", bursts: { forgetThreads: () => { order.push("bursts"); } }, connectionRequests: { forgetThreads: (ids: readonly string[]) => { asks(); order.push(`asks ${ids.join()}`); } },
+    routines: { forgetTriggerFailures: (ids: readonly string[]) => { order.push(`failures ${ids.join()}`); } },
     coordinator: { stopWaitedFor: () => [{ botId: "builder", threadId: "work" }], forgetThreads: () => { order.push("runs"); return [{ botId: "builder", threadId: "work" }, { botId: "x", threadId: "gone too" }]; }, ...over },
   } as unknown as DeletedRunsDeps;
   return { store, order, said, runs: createDeletedRuns(deps) };
@@ -19,7 +20,7 @@ const NOTICE = "notice: Stopped: the conversation this request came from was del
 it("takes the record of what ran before anything else, and says it where work was stopped", () => {
   const { store, order, said } = fixture();
   store.threadsGoing(["one", "two"]);
-  expect([order, said]).toEqual([["asks one,two", "runs", "bursts", "leftovers one,two"], [["work", NOTICE]]]);
+  expect([order, said]).toEqual([["asks one,two", "runs", "bursts", "failures one,two", "leftovers one,two"], [["work", NOTICE]]]);
 });
 
 it("lets nothing be deleted when that record cannot go", () => {

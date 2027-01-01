@@ -330,7 +330,7 @@ export interface Bot extends DefaultBotFields, Pick<WireBot, "avatarId" | "lastI
   approvalMode?: ApprovalMode;
   alwaysAllow?: string[];
   speakReplies?: boolean;
-  replyStyle?: import("../../shared/wire").WireBot["replyStyle"]; lightPeerTurns?: boolean;
+  replyStyle?: import("../../shared/wire").WireBot["replyStyle"]; lightPeerTurns?: boolean; connections?: import("../../shared/wire").WireBot["connections"];
   voice?: string; liveVoice?: string; // liveVoice: the bot's own Live call voice; "" or absent: the app's
   voiceNotes?: boolean; xResearch?: boolean; teamFilesEdit?: boolean; toolsOff?: import("../../shared/tool-groups").ToolGroup[]; toolsOn?: import("../../shared/wire").WireBot["toolsOn"]; capabilityProfile?: import("../../shared/wire").WireBot["capabilityProfile"]; voiceNoteEveryReply?: boolean | null; // null or absent: follows the Voice setting
   memoryEnabled?: boolean;
@@ -436,6 +436,10 @@ export interface InstanceInfo extends InstanceEndpointInfo {
   icon?: import("../../shared/provider-icon").ProviderIcon; /** An OpenAI-compatible server recognised as Ollama. */ serverKind?: "ollama";
   readOnly?: boolean; /** On a Team Cloud: a Claude subscription account each person signs in to with their own (`own-auth`). */ ownSignIn?: boolean;
   trialCredit?: "active" | "used_up" | "ended";
+  /** On one Codex engine: deleted conversations whose words the server could not erase from Codex's databases yet. */
+  unerasedConversations?: number;
+  /** Of those, the ones waiting will not erase. */
+  unerasedBlocked?: number;
   snapshot: {
     state: "available" | "unavailable";
     reason?: string; /** `reason` as a code this app translates; absent from older servers and for reasons without one. */ reasonCode?: EngineCliReason;

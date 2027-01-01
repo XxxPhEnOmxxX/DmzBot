@@ -25,6 +25,7 @@ const base: StudioView = {
 const LED = "company/unit:pay/bot:led", LAW = "company/unit:law/bot:law";
 const SIZE = { width: 1440, height: 900 }, TALL = 500;
 
+let marked: Set<string> | undefined;
 let container: HTMLDivElement, root: Root, camera: Camera, config: StudioConfig, view: StudioView, choice: OpenedChoice, body: (place: OpenPlace) => ReactNode;
 const rect = HTMLElement.prototype.getBoundingClientRect, offset = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight")!;
 const NOTHING: never[] = [];
@@ -36,7 +37,7 @@ function Page() {
   const [now, setNow] = useState<OpenedChoice>(choice);
   useEscapeLayers(useConfigLayers(config));
   useUnsavedGuard(config.drafts);
-  return h(StudioTreeView, { view, camera, look: "structure", bots: new Map(), happenings, choice: now, onChoice: setNow, onChoose: () => {}, onOpen: () => {}, onRetry: () => {}, config, renderOpen: renderBody });
+  return h(StudioTreeView, { view, camera, look: "structure", bots: new Map(), happenings, choice: now, onChoice: setNow, onChoose: () => {}, onOpen: () => {}, onRetry: () => {}, config, renderOpen: renderBody, marked });
 }
 const draw = () => flushSync(() => root.render(h(Page)));
 const settle = async () => { for (let turn = 0; turn < 4; turn++) { await new Promise((resolve) => setTimeout(resolve, 0)); flushSync(() => {}); } };
@@ -64,6 +65,7 @@ beforeEach(async () => {
   config = createStudioConfig();
   view = base;
   choice = new Map();
+  marked = undefined;
   body = ({ bot, what }) => h("div", null, h("input", { "aria-label": `field of ${bot}` }), h("button", { type: "button" }, `do ${what}`));
   container = document.body.appendChild(document.createElement("div"));
   root = createRoot(container);
@@ -317,5 +319,50 @@ describe("the language of what is inside", () => {
     flushSync(() => setLocale("pt-br"));
     await settle();
     expect(said()).toBe("Fechar");
+  });
+});
+
+it("draws the outline of a change around the open card, with the word inside it", async () => {
+  marked = new Set(["bot:led"]);
+  await open("bot:led", "card");
+  const card = face("bot:led")!.firstElementChild as HTMLElement;
+  expect(card.dataset.studioChanged).toBe("own");
+  expect(card.querySelector("[data-studio-changed-word]")?.textContent).toBe("Changed now");
+  // Not a second outline around the box the node had when it was closed.
+  expect(container.querySelectorAll("[data-studio-changed]")).toHaveLength(1);
+});
+
+// The pill at the foot of the map and the small map in its corner lie over the canvas: an open node gives way to them.
+describe("the foot of an open node", () => {
+  /** Puts the corner its name begins at there, on the screen. */
+  const putAt = async (left: number, top: number) => {
+    const shown = itemOf("bot:led"), now = corner(shown, isLeft(shown)), view = camera.get(), from = isLeft(shown) ? now.x - 360 : now.x;
+    flushSync(() => camera.set({ x: view.x + left - from, y: view.y + top - now.y, scale: view.scale }));
+    await settle();
+  };
+  const card = () => face("bot:led")!.firstElementChild as HTMLElement;
+
+  it("ends above the pill wherever the node is, so what it scrolls to can be pressed", async () => {
+    await open("bot:led", "memory");
+    await putAt(100, 100);
+    expect(card().style.maxHeight).toBe("630px");
+    await putAt(100, 500);
+    // 900 of map, 66 kept at its foot, 500 above the node.
+    expect(card().style.maxHeight).toBe("334px");
+    await putAt(100, 860);
+    expect(card().style.maxHeight).toBe("160px");
+  });
+
+  it("has the small map out of its way only while it would lie on the node", async () => {
+    await open("bot:led", "memory");
+    flushSync(() => camera.resize({ width: 600, height: 400 }));
+    const small = () => container.querySelector("[data-studio-minimap]");
+    await putAt(300, 100);
+    expect(small()).toBeNull();
+    await putAt(0, 20);
+    expect(small()).not.toBeNull();
+    flushSync(() => config.nodes.close("bot:led"));
+    await settle();
+    expect(small()).not.toBeNull();
   });
 });

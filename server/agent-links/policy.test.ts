@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import type { LinkEnd } from "../../shared/agent-link.ts";
+import type { LinkAbility, LinkEnd } from "../../shared/agent-link.ts";
 import { factsOf, linkRecord, world } from "./fixtures.ts";
-import { controls, coveringLink, grants, isGoverned, linkStatus, onlyNarrows } from "./policy.ts";
+import { allowedBetween, controls, coveringLink, grants, isGoverned, linkStatus, onlyNarrows } from "./policy.ts";
 
 const person = (id: string): LinkEnd => ({ kind: "person", id });
 const bot = (id: string): LinkEnd => ({ kind: "bot", id });
@@ -108,12 +108,12 @@ describe("narrowing", () => {
     ["fewer addresses", { released: { classes: ["write"] } }, true],
     ["another file", { released: { files: [{ name: "a", path: "/b" }] } }, false],
     ["fewer rounds", { maxRounds: 2 }, true],
-    ["no round limit", { maxRounds: null }, false],
+    ["no number of its own, where the installation's is higher", { maxRounds: null }, false],
     ["an earlier date", { expiresAt: 500 }, true],
     ["no date", { expiresAt: null }, false],
     ["another mode", { mode: "requester" as const, released: {} }, false],
   ])("%s", (_name, next, expected) => {
-    expect(onlyNarrows(base, { ...base, ...next } as typeof base)).toBe(expected);
+    expect(onlyNarrows(base, { ...base, ...next } as typeof base, 10)).toBe(expected);
   });
 });
 
@@ -150,5 +150,36 @@ describe("a group's people as an end", () => {
     expect(linkStatus(link, factsOf(at), "owners", 100)).toEqual({ status: "active" });
     at.archived.add("sales");
     expect(linkStatus(link, factsOf(at), "owners", 100)).toEqual({ status: "paused", reason: "no-group" });
+  });
+});
+
+describe("between two people's own agents (U5)", () => {
+  const facts = factsOf(world());
+  const person = (id: string) => ({ kind: "person" as const, id }), bot = (id: string) => ({ kind: "bot" as const, id });
+  const sales = { kind: "group" as const, id: "sales", scope: "people" as const };
+
+  it.each([
+    ["two people", person("ana"), person("bruno")],
+    ["their own bots by id", bot("ana-bot"), bot("bruno-bot")],
+    ["the people of a group and a person", sales, person("bruno")],
+  ])("is only telling and asking, with nothing released: %s", (_name, from, to) => {
+    expect(allowedBetween(facts, from, to)).toEqual({ can: ["notify", "ask"], releases: false });
+  });
+
+  it.each([
+    ["a shared bot asking a person", bot("billing"), person("ana")],
+    ["a person asking a shared bot", person("ana"), bot("billing")],
+    ["two shared bots", bot("billing"), bot("stock")],
+  ])("changes nothing for %s", (_name, from, to) => {
+    expect(allowedBetween(facts, from, to)).toEqual({ can: ["ask", "work", "notify"], releases: true });
+  });
+
+  it("shows a link that has nothing left as paused, and lets through only what is left of the rest", () => {
+    const old = (can: LinkAbility[]) => linkRecord({ can });
+    expect(linkStatus(old(["work"]), facts, "owners", 1)).toEqual({ status: "paused", reason: "personal" });
+    expect(linkStatus(old(["work", "ask"]), facts, "owners", 1)).toEqual({ status: "active" });
+    const request = { from: person("ana"), to: person("bruno") };
+    expect(coveringLink([old(["work", "ask"])], { ...request, ability: "ask" }, facts, "owners", 1)).not.toBeNull();
+    expect(coveringLink([old(["work", "ask"])], { ...request, ability: "work" }, facts, "owners", 1)).toBeNull();
   });
 });

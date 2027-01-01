@@ -8,6 +8,7 @@ import { LoadFailed, Loading } from "../../LoadFailed";
 import { Select } from "../../Select";
 import { TextField } from "../../TextField";
 import { NodeModal } from "../open/NodeModal";
+import { kindText } from "./channel-words";
 import { ConnectModal } from "./ConnectModal";
 import { useKinds } from "./use-channels";
 
@@ -22,10 +23,14 @@ export function NewChannel({ place, hold, changed, onClose }: { place: Place; ho
   const { kinds, failed, again } = useKinds(true);
   const [picked, setPicked] = useState<string | null>(null), [name, setName] = useState("");
   const [made, setMade] = useState<MessengerView | null>(null), [refused, setRefused] = useState<string | null>(null), [busy, setBusy] = useState(false);
-  const running = useRef(false), kind = picked ?? kinds?.[0]?.kind;
+  // The test channel comes last, so that it is never the one already picked.
+  const offered = kinds && [...kinds].sort((a, b) => Number(a.simulated) - Number(b.simulated));
+  const running = useRef(false), kind = picked ?? offered?.[0]?.kind;
   // Who answers when no other does: a bot's own channel has it already; elsewhere the server refuses to make one without.
   const needs = place.at !== "bot", [answers, setAnswers] = useState("");
-  const bots = useStoreSelector((state) => state.bots).filter((bot) => !bot.defaultBot), ready = Boolean(name.trim()) && (!needs || answers !== "");
+  const bots = useStoreSelector((state) => state.bots).filter((bot) => !bot.defaultBot);
+  const unavailable = offered?.find((one) => one.kind === kind)?.available === false, ownBot = needs && answers === OWN && kind ? kindText(kind, "ownBot") : null;
+  const ready = !unavailable && Boolean(name.trim()) && (!needs || answers !== "");
 
   async function create() {
     if (running.current || !kind || !ready) return;
@@ -56,13 +61,14 @@ export function NewChannel({ place, hold, changed, onClose }: { place: Place; ho
   if (made) return <ConnectModal channel={made} onClose={onClose} changed={changed} />;
   return <NodeModal onClose={onClose} steps={[{
     title: t("studio.channels.add"),
-    body: !kinds ? failed ? <LoadFailed onRetry={again} /> : <Loading /> : <form className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void create(); }}>
+    body: !offered ? failed ? <LoadFailed onRetry={again} /> : <Loading /> : <form className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void create(); }}>
       {refused && <p role="alert" className="text-[13px] text-danger">{refused}</p>}
       <div className="grid touch:min-h-11">
         <Select aria-label={t("studio.channels.kind")} value={kind} onChange={(event) => setPicked(event.target.value)}>
-          {kinds.map((one) => <option key={one.kind} value={one.kind}>{NAMES[one.kind] ?? one.kind}</option>)}
+          {offered.map((one) => <option key={one.kind} value={one.kind}>{one.simulated ? t("studio.channels.testKind") : NAMES[one.kind] ?? one.kind}</option>)}
         </Select>
       </div>
+      {unavailable && <p role="status" className="text-[13px] leading-[18px] text-ink-secondary">{t("studio.channels.kindNeedsAddress")}</p>}
       <TextField label={t("studio.channels.name")} maxLength={400} value={name} onChange={setName} />
       {needs && <label className="flex flex-col gap-1 text-[12px] leading-4 text-ink-secondary">{t("studio.channels.default")}
         <div className="grid touch:min-h-11">
@@ -73,6 +79,7 @@ export function NewChannel({ place, hold, changed, onClose }: { place: Place; ho
           </Select>
         </div>
       </label>}
+      {ownBot && <p role="status" className="text-[13px] leading-[18px]">{ownBot}</p>}
       <div className="flex justify-end"><button type="submit" className="ui-button ui-button-primary touch:min-h-11" disabled={busy || !ready}>{t("studio.channels.create")}</button></div>
     </form>,
   }]} />;

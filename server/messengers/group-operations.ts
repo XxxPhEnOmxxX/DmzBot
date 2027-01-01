@@ -51,6 +51,8 @@ export interface MessengerGroupFamilyDeps {
   offline(group: string): boolean;
   /** Tells the group that the bot reads it, where it is to; `again`: also when it was told. */
   present(group: string, again: boolean): void;
+  /** Whether the service shows the bot all that is written there. */
+  readsAll(group: string): boolean;
   /** Those the service lists and nothing is kept of. */
   list(channel: string): Promise<readonly ListedGroup[]>;
   /** Keeps one, as a group the bot was just put in, and gives its id. */
@@ -72,7 +74,7 @@ type Done = Pick<FamilyOutcome, "lines" | "confirm"> & { shown?: string[]; kept:
 /** By bot. */
 type Views = ReadonlyMap<string, readonly ConnectionView[]>;
 
-export function messengerGroupFamily({ groups, connectionView, leave, forget, offline, present, list, keep, transaction, personId, names, language, changed, regrouped }: MessengerGroupFamilyDeps): OperationFamily {
+export function messengerGroupFamily({ groups, connectionView, leave, forget, offline, present, readsAll, list, keep, transaction, personId, names, language, changed, regrouped }: MessengerGroupFamilyDeps): OperationFamily {
   /** What the connections were seen to do when each operation was looked at: the run that follows goes by the same. */
   const looked = new WeakMap<object, Views>();
   /** The same for the group the service listed. */
@@ -107,6 +109,8 @@ export function messengerGroupFamily({ groups, connectionView, leave, forget, of
     const botNamed = (bot: string) => (viewer.visible.bot(bot) ? names.bot(bot) : null) ?? say("server.messengers.change.anotherBot");
     const viewOf = (bot: string, connection: string) => views.get(bot)?.find((one) => one.connection === connection);
     const at = { op: asked.op, group: asked.group };
+    // The bot cannot leave through a channel that is down; it does once the channel is back.
+    const owed = (id: string): string[] => (offline(id) ? [say("server.messengers.group.leavesLater")] : []);
 
     /** The marks with the reads that were shown, once whoever asks is known to be one who may. */
     const withReads = (marks: z.infer<typeof tools>): GroupDecision["tools"] => marks.map((one) => ({ ...one, reads: viewOf(one.bot, one.connection)?.reads ?? null }));
@@ -119,12 +123,15 @@ export function messengerGroupFamily({ groups, connectionView, leave, forget, of
     const keptOf = ({ mode: kept, bots: chosen, tools: marks, batch: size }: MessengerGroup): StoredOperation[] =>
       [{ ...at, mode: kept, bots: chosen, tools: marks.map(({ bot, connection, mark }) => ({ bot, connection, mark })), batch: size }];
     const modeLines = ({ mode: now, bots: chosen }: MessengerGroup) => chosen.map((bot) => say(MODES[now!], { group, bot: botNamed(bot) }));
+    /** Said of a change that leaves the group waiting to be told, where it can be. */
+    const introduces = ({ mode: now, bots: chosen, readsSince }: MessengerGroup): string[] =>
+      (now !== "called" && readsSince === null && readsAll(asked.group) ? [say("server.messengers.group.introducesFirst", { bot: botNamed(chosen[0]!) })] : []);
 
     switch (asked.op) {
       case "activate_messenger_group": {
         inSight(asked.bots);
         const made = groups.activate(by, asked.group, asked.revision, { mode: asked.mode, bots: asked.bots, tools: withReads(asked.tools), ...(asked.batch ? { batch: asked.batch } : {}) });
-        return { lines: [...modeLines(made), say("server.messengers.group.everyone")], shown: marksShown(made), confirm: true, kept: keptOf(made), undo: [{ op: "stop_messenger_group", group: asked.group, revision: made.revision }] };
+        return { lines: [...modeLines(made), ...introduces(made), say("server.messengers.group.everyone")], shown: marksShown(made), confirm: true, kept: keptOf(made), undo: [{ op: "stop_messenger_group", group: asked.group, revision: made.revision }] };
       }
       case "change_messenger_group": {
         const before = groups.group(asked.group);
@@ -143,7 +150,7 @@ export function messengerGroupFamily({ groups, connectionView, leave, forget, of
         const opens = GROUP_MODES.indexOf(after.mode!) > GROUP_MODES.indexOf(before.mode!) || came.length > 0 || wider.length > 0;
         return {
           lines: [
-            ...(after.mode !== before.mode ? modeLines(after) : modeLines({ ...after, bots: came })), ...went.map((bot) => say("server.messengers.group.botLeaves", { group, bot: botNamed(bot) })),
+            ...(after.mode !== before.mode ? [...modeLines(after), ...introduces(after)] : modeLines({ ...after, bots: came })), ...went.map((bot) => say("server.messengers.group.botLeaves", { group, bot: botNamed(bot) })),
             ...(after.bots[0] !== before.bots[0] && after.bots.length > 1 ? [say("server.messengers.group.main", { group, bot: botNamed(after.bots[0]!) })] : []),
             ...unmarked.map(({ bot, connection }) => say("server.messengers.group.unmarked", { group, bot: botNamed(bot), connection })),
             ...(after.batch.size !== before.batch.size || after.batch.minutes !== before.batch.minutes ? [say("server.messengers.group.batch", { group, ...after.batch })] : []),
@@ -156,11 +163,11 @@ export function messengerGroupFamily({ groups, connectionView, leave, forget, of
       case "take_out_messenger_group": {
         const before = groups.group(asked.group), after = groups.stop(by, asked.group, asked.revision), out = asked.op === "take_out_messenger_group";
         if (!out && before?.revision === after.revision) return { lines: [], confirm: false, kept: [] };
-        return { lines: [say(out ? "server.messengers.group.takenOut" : "server.messengers.group.stopped", { group })], confirm: out, kept: [at] };
+        return { lines: [say(out ? "server.messengers.group.takenOut" : "server.messengers.group.stopped", { group }), ...(out ? owed(asked.group) : [])], confirm: out, kept: [at] };
       }
       case "refuse_messenger_group":
         groups.refuse(by, asked.group, asked.revision);
-        return { lines: [say("server.messengers.group.refused", { group })], confirm: true, kept: [at] };
+        return { lines: [say("server.messengers.group.refused", { group }), ...owed(asked.group)], confirm: true, kept: [at] };
       case "resend_messenger_presentation":
         groups.presentable(by, asked.group, asked.revision);
         return { lines: [say("server.messengers.group.resent", { group })], confirm: true, kept: [at] };

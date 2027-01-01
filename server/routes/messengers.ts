@@ -2,7 +2,7 @@
 // structure. Adding, linking and removing go by the Studio's operations (server/messengers/operations.ts).
 //   GET    /api/messengers                                the channels this person sees, the rule of people's own, and
 //                                                         for who administers them whether starts wait after a backup
-//   GET    /api/messengers/kinds                          what each kind can do, and the fields it asks for
+//   GET    /api/messengers/kinds                          what each kind can do, the fields it asks for, and whether it can be added
 //   GET    /api/messengers/<id>
 //   POST   /api/messengers/<id>/connect                   { revision, fields } → the channel; a new credential goes whole
 //   POST   /api/messengers/<id>/disconnect                { revision } → the channel
@@ -25,7 +25,7 @@ import type { MessengerPeople } from "../identity/messenger-people.ts";
 import { MessengerError, type MessengerChannel, type Messengers } from "../identity/messengers.ts";
 import { permissionGaps } from "../messengers/abilities.ts";
 import type { MessengerDb } from "../messengers/db.ts";
-import type { MessengerDriver } from "../messengers/driver.ts";
+import type { DriverContext, MessengerDriver } from "../messengers/driver.ts";
 import { groupTitle } from "../messengers/group-view.ts";
 import { ruleOf, starts } from "../messengers/start-rule.ts";
 import { listStarts } from "../messengers/start-list.ts";
@@ -38,6 +38,7 @@ import { settingFields } from "../messengers/secrets.ts";
 import { viewOfTemplates, type TemplateCatalog } from "../messengers/templates.ts";
 import { openSender } from "../messengers/sender.ts";
 import type { Supervisor } from "../messengers/supervisor.ts";
+import { personKeyOf } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import { userError } from "../user-errors.ts";
@@ -47,14 +48,18 @@ type Block = (channel: string, contact: string, why: "admin", by: string) => Pro
 
 export interface MessengerRouteDeps {
   messengers: Pick<Messengers, "channel" | "channels" | "linksOf" | "linkFor" | "maySee" | "mayManage" | "administers" | "policy" | "connect" | "change" | "templatesOf">;
-  connections: Pick<Supervisor, "connect" | "disconnect" | "stateOf" | "pairingOf">;
+  connections: Pick<Supervisor, "connect" | "disconnect" | "stateOf" | "pairingOf" | "addressOf" | "accountNameOf">;
   registry: ReturnType<typeof createRegistry>;
   store: Pick<MessengerDb, "db" | "open" | "refOf">;
   blocks: Pick<Blocks, "standing">;
-  groups: { botsFor(channel: string): GroupBot[]; views(channel: string): MessengerGroupView[]; /** Those the service lists and nothing is kept of. */ listed(channel: string): Promise<readonly { found: string; name?: string }[]> };
+  groups: { botsFor(channel: string): GroupBot[]; views(channel: string, sees?: (person: string) => boolean): MessengerGroupView[]; /** Those the service lists and nothing is kept of. */ listed(channel: string): Promise<readonly { found: string; name?: string }[]> };
   /** What wakes the bot of a link, as this reader may see it. */
-  triggers(link: string, reader: { id: string; manages: boolean }): MessengerTriggerView[];
+  triggers(link: string, reader: { id: string; manages: boolean; sees(person: string): boolean }): MessengerTriggerView[];
   templates: Pick<TemplateCatalog, "read">;
+  /** Where the service of a channel calls this server; null while it could not. */
+  callAt(channel: string): DriverContext["call"] | null;
+  /** Whether a service could call this server at all. */
+  publicAddress(): boolean;
   starting: { limits: Pick<StartLimits, "today" | "held">; heldAfterRestore(): boolean };
   /** On the database of the messengers' registry. */
   transaction<T>(work: () => T): T;
@@ -73,7 +78,7 @@ export interface MessengerRouteDeps {
 }
 
 const ONE = /^\/api\/messengers\/([\w-]{1,128})$/;
-const READS = /^\/api\/messengers\/([\w-]{1,128})\/(pairing|contacts|starts|templates|groups)$/;
+const READS = /^\/api\/messengers\/([\w-]{1,128})\/(pairing|contacts|starts|templates|groups|call-address)$/;
 const ACTS = /^\/api\/messengers\/([\w-]{1,128})\/(connect|disconnect|invites|simulate)$/;
 const CONTACT = /^\/api\/messengers\/([\w-]{1,128})\/contacts\/([\w-]{1,128})$/;
 const PERSON = /^\/api\/messengers\/([\w-]{1,128})\/people\/([\w-]{1,128})$/;
@@ -101,7 +106,7 @@ const PAGE = 100;
 const CURSOR = /^(\d{1,16})\.([\w-]{1,128})$/;
 
 const revision = z.number().int().positive();
-const connectSchema = z.strictObject({ revision, fields: z.record(z.string().max(64), z.string().max(8_192)) });
+const connectSchema = z.strictObject({ revision, fields: z.record(z.string().max(64), z.string().max(8_192)), accept: z.literal(true).optional() });
 const disconnectSchema = z.strictObject({ revision });
 const bindSchema = z.object({ person: z.string().min(1).max(128) });
 const inviteSchema = z.object({ person: z.string().min(1).max(128), bot: z.string().min(1).max(128).optional() });
@@ -129,21 +134,30 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
     const state = connections.stateOf(channel.id), driver = registry.driverOf(channel.kind), manages = messengers.mayManage(me, channel.id);
     const target = (to: LinkTarget) => ("bot" in to ? { bot: to.bot, name: names.bot(to.bot) ?? "" } : { own: true as const });
     const seen = (bot: string) => deps.seesBot(auth, bot);
-    const groups = () => ({
+    // Security: seeing the channel is not seeing the people who answer for what is on it.
+    const sees = (person: string) => deps.personByKey(auth, me, personKeyOf(person)) !== null;
+    const groups = (reader?: (person: string) => boolean) => ({
       groupBots: deps.groups.botsFor(channel.id).filter(({ bot }) => seen(bot)),
-      groups: deps.groups.views(channel.id).map((group) => ({ ...group, bots: group.bots.filter(seen), tools: group.tools.filter(({ bot }) => seen(bot)), ...(group.bots.every(seen) ? {} : { hidden: true as const }) })),
+      groups: deps.groups.views(channel.id, reader).map((group) => ({ ...group, bots: group.bots.filter(seen), tools: group.tools.filter(({ bot }) => seen(bot)), ...(group.bots.every(seen) ? {} : { hidden: true as const }) })),
     });
+    // Who only answers for its unit is told what each group is and who answers for it, and nothing of how it is set up.
+    const seenGroups = () => groups(sees).groups.map(({ id, name, state, mode, bots, responsible, hiddenResponsible, hidden, presenting }) => ({ id, name, state, mode, bots, responsible, ...(presenting ? { presenting } : {}), ...(hiddenResponsible ? { hiddenResponsible } : {}), ...(hidden ? { hidden } : {}) }));
     const author = () => {
       const name = names.person(channel.connectedBy ?? channel.createdBy);
       return name === null ? {} : channel.connectedBy === null ? { createdBy: name } : { connectedBy: name };
     };
+    const address = manages ? connections.addressOf(channel.id) : null;
+    const accountName = manages ? connections.accountNameOf(channel.id) : null;
+    // What is owed to the service is said apart: it did not limit the account.
+    const limited = state.is === "on" && state.limited && state.limited.why !== "payment" ? { until: state.limited.until } : null;
     return {
-      ...(manages ? { ...groups(), ...author() } : {}), id: channel.id, kind: channel.kind, name: channel.name, place: channel.place, own: channel.owner !== null, on: channel.on, state: state.is, ...(state.is === "refused" ? { why: state.why } : {}),
+      ...(manages ? { ...groups(), ...author() } : { groups: seenGroups() }), ...(address === null ? {} : { address }), ...(accountName === null ? {} : { accountName }), ...(limited ? { limited } : {}),
+      id: channel.id, kind: channel.kind, name: channel.name, place: channel.place, own: channel.owner !== null, on: channel.on, state: state.is, ...(state.is === "refused" ? { why: state.why } : {}),
       revision: channel.revision, manages, ...(manages ? { settings: channel.settings } : {}), gaps: driver ? permissionGaps(driver.can) : {}, hidden: links.length < all.length,
       links: links.map((link) => ({
         id: link.id, to: target(link.to), permissions: link.permissions, preset: presetOf(link.permissions), strangers: link.strangers, mandate: link.mandate,
-        mandateBy: link.mandateBy === null ? null : names.person(link.mandateBy), start: starts(link.permissions) ? ruleOf(link) : null, startedToday: deps.starting.limits.today(link.id), startsHeld: deps.starting.limits.held(link.id), default: link.default, idleHours: link.idleHours, serves: !("bot" in link.to) || messengers.linkFor(channel.id, link.to.bot) !== null,
-        triggers: deps.triggers(link.id, { id: me, manages }),
+        mandateBy: link.mandateBy !== null && sees(link.mandateBy) ? names.person(link.mandateBy) : null, start: starts(link.permissions) ? ruleOf(link) : null, startedToday: deps.starting.limits.today(link.id), startsHeld: deps.starting.limits.held(link.id), default: link.default, idleHours: link.idleHours, serves: !("bot" in link.to) || messengers.linkFor(channel.id, link.to.bot) !== null,
+        triggers: deps.triggers(link.id, { id: me, manages, sees }),
       })),
     };
   }
@@ -160,7 +174,7 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
         const sender = openSender(store, "contact", String(row.id), row.sealed as Uint8Array), person = space === undefined ? null : people.personOf(space, String(row.ref));
         const { asked, admin, byPhone } = blocks.standing(channel.id, String(row.id));
         return {
-          id: String(row.id), name: sender?.name ?? null, phoneEnd: sender?.phone?.slice(-4) ?? null, firstAt: Number(row.first_at), lastAt: row.last_at as number | null, linked: person !== null,
+          id: String(row.id), name: sender?.name ?? null, ...(sender?.said === "order" ? { nameSaid: true as const } : {}), phoneEnd: sender?.phone?.slice(-4) ?? null, firstAt: Number(row.first_at), lastAt: row.last_at as number | null, linked: person !== null,
           // Who answers for a group is not told of people outside it.
           person: person !== null && manages ? { id: person, name: names.person(person) ?? "" } : null, blocked: [...(admin ? ["admin" as const] : []), ...(asked === null ? [] : ["asked" as const])], ...(byPhone ? { barredBy: "phone" as const } : {}),
         };
@@ -174,10 +188,12 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
     if (!asked.success) throw invalid();
     const { fields } = asked.data, driver = registry.driverOf(channel.kind);
     if (!driver) throw new MessengerError("kind");
+    // Security: the screen asks it, and so does the server, since a call can be made without the screen.
+    if (driver.risky && !asked.data.accept) throw new Refused(400, "risk", "server.messengers.refused.risk");
     const settings = settingFields(driver.setup, fields, channel.settings);
     // The connection refuses at once what it cannot open with, and then the registry keeps nothing.
     const opening = deps.transaction(() => {
-      messengers.connect(me, channel.id, asked.data.revision, settings);
+      messengers.connect(me, channel.id, asked.data.revision, settings, Boolean(driver.risky));
       return connections.connect(channel.id, fields, me);
     });
     deps.changed();
@@ -202,7 +218,7 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
     const ok = (body: unknown, status = 200) => ({ status, body });
     if ("list" in asked) return ok({ channels: messengers.channels().filter((one) => messengers.maySee(me, one.id)).map((one) => viewOf(auth, me, one)), policy: messengers.policy(), ...(messengers.administers(me) ? { startsHeld: deps.starting.heldAfterRestore() } : {}) } satisfies MessengerList);
     if ("kinds" in asked) {
-      return ok({ kinds: registry.kinds.map((kind) => { const driver = registry.driverOf(kind)!; return { kind, can: driver.can, gaps: permissionGaps(driver.can), fields: driver.setup, simulated: isSimulated(driver) } satisfies MessengerKindView; }) });
+      return ok({ kinds: registry.kinds.map((kind) => { const driver = registry.driverOf(kind)!; const reached = !driver.can.needsPublicAddress || deps.publicAddress(); return { kind, can: driver.can, gaps: permissionGaps(driver.can), fields: driver.setup, ...(driver.risky ? { risky: true as const } : {}), simulated: isSimulated(driver), available: reached, ...(reached ? {} : { why: "public-address" as const }) } satisfies MessengerKindView; }) });
     }
     // Not by the channel being in sight first: who only answers for its group is told the same as anyone.
     if ("unlink" in asked) {
@@ -222,13 +238,21 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
       return ok({ revision: messengers.channel(id)!.revision, templates: viewOfTemplates(list, messengers.templatesOf(id)) });
     }
     if (!manages) throw new MessengerError("denied");
+    if (part === "call-address") {
+      if (!registry.driverOf(channel.kind)?.can.needsPublicAddress) throw new MessengerError("missing");
+      const call = deps.callAt(id);
+      if (!call) throw new MessengerError("address");
+      // Security: with the code someone may point another account's calls here; it goes to who administers the channel alone.
+      return ok({ url: call.url, token: call.token });
+    }
     if (part === "groups") return ok({ groups: (await deps.groups.listed(id)).map(({ found, name }) => ({ found, name: groupTitle(name ?? null) })) } satisfies MessengerFoundGroups);
     if (part === "starts") {
       const botOfLink = (link: string) => { const to = messengers.linksOf(id).find((one) => one.id === link)?.to; return to && "bot" in to ? to.bot : null; };
       const listed = listStarts(store.db, id, url.searchParams.get("after"), { now: Date.now(), botOfLink });
       if (!listed) throw invalid();
       return ok({ ...listed, starts: listed.starts.map((one): MessengerStartView => ({
-        ...one, bot: one.bot !== null && deps.seesBot(auth, one.bot) ? { id: one.bot, name: names.bot(one.bot) ?? "" } : null, by: one.by === null ? null : names.byKey(one.by),
+        ...one, bot: one.bot !== null && deps.seesBot(auth, one.bot) ? { id: one.bot, name: names.bot(one.bot) ?? "" } : null, // Security: a name goes only to who finds its person on the map; managing the channel is not that.
+        by: one.by !== null && deps.personByKey(auth, me, one.by) !== null ? names.byKey(one.by) : null,
       })) });
     }
     if (part === "pairing") return ok({ state: connections.stateOf(id).is, step: connections.pairingOf(id, me) } satisfies MessengerPairing);

@@ -1,6 +1,6 @@
 // Loaded with --import in fixtures when DMZ_TEST_SIMULATED_MESSENGER is a folder: another process plays the people of the
 // simulated messenger (server/messengers/drivers/simulated.ts) of the server under test. Each line {channel, news} of
-// <folder>/in.jsonl is written there once in each run of the server ({channel, be} says whose account the next connection is, {channel, approve} approves a template there, {channel, refuse} why the service lets go of it, null once it takes it again, and {channel, knows: {phone, id, conversation}} who has a phone, {channel, member: {id, name}} a group the account was already in), and what the bots sent is kept in <folder>/out.jsonl,
+// <folder>/in.jsonl is written there once in each run of the server ({channel, be} says whose account the next connection is, {channel, approve} approves a template there, {channel, refuse} why the service lets go of it, null once it takes it again, and {channel, knows: {phone, id, conversation}} who has a phone, {channel, member: {id, name}} a group the account was already in), and what the bots sent is kept in <folder>/out.jsonl (the service's id of each, to be quoted by `news.replyTo`, in <folder>/ids.jsonl),
 // one {channel, conversation, text, files, kinds, choices} a line. A file of `news.media` brings its bytes in `base64`. Nothing of the module itself changes. A process that is not the server
 // loads it as a no-op, since it never loads the registry.
 // With DMZ_TEST_MESSENGER_PROFILES there is also a kind of channel for each profile of messengers/testing/profiles.ts, and a
@@ -15,7 +15,7 @@ if (folder) {
   const prepare = DatabaseSync.prototype.prepare, plan = `${folder}/die.json`;
   DatabaseSync.prototype.prepare = function prepared(sql) {
     const made = Reflect.apply(prepare, this, [sql]);
-    if (!/\b(?:inbox|outbox)\b/.test(sql) || /^\s*SELECT/i.test(sql)) return made;
+    if (!/\b(?:inbox|outbox|trigger_events|trigger_outages)\b/.test(sql) || /^\s*SELECT/i.test(sql)) return made;
     const run = made.run.bind(made);
     made.run = (...values) => {
       const at = existsSync(plan) ? JSON.parse(readFileSync(plan, "utf8")) : null, now = at !== null && sql.includes(at.write);
@@ -60,7 +60,7 @@ import { appendFileSync as testAppend, existsSync as testExists, readFileSync as
     read = lines.length;
     for (const [channel, had] of seen) {
       const sent = service(channel).sent();
-      for (const { conversation, text, media, choices } of sent.slice(had)) testAppend(folder + "/out.jsonl", JSON.stringify({ channel, conversation, text, files: media ? [media.name] : [], kinds: media ? [media.kind] : [], choices: choices ?? [] }) + "\\n");
+      for (const { conversation, text, media, choices, sentId } of sent.slice(had)) testAppend(folder + "/ids.jsonl", JSON.stringify({ id: sentId, text }) + "\\n"), testAppend(folder + "/out.jsonl", JSON.stringify({ channel, conversation, text, files: media ? [media.name] : [], kinds: media ? [media.kind] : [], choices: choices ?? [] }) + "\\n");
       seen.set(channel, sent.length);
     }
   }, 50).unref();

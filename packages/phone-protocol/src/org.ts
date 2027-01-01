@@ -60,7 +60,8 @@ export interface OrgView {
   movable?: OrgBot[];
 }
 
-export interface OrgBot { id: string; name: string; unitId: string | null; subgroups?: true }
+/** `unconnected`: it asked for a connection it was not given; only for who manages its group (2026-12-27-88). */
+export interface OrgBot { id: string; name: string; unitId: string | null; subgroups?: true; unconnected?: true }
 
 /** One change to the groups as a bot asks for it. A group is its id, or the name of a living one. */
 export type OrgOperation =
@@ -99,6 +100,8 @@ export interface OrgRequestCard {
   undo?: (OrgOperation | ArrangeOperation)[];
   /** The change it made, as `/api/studio/changes/:id/undo` takes it. */
   change?: string;
+  /** The card no longer undoes it, since that gives back access: it leads to the line of the history. */
+  undoLate?: boolean;
   result?: { state: "applied" | "denied" | "failed"; error?: string };
 }
 
@@ -114,6 +117,8 @@ export interface StudioRequestCard {
   operations: ({ op: string } & Record<string, unknown>)[];
   change?: string;
   undoable?: boolean;
+  /** As in `OrgRequestCard`. */
+  undoLate?: boolean;
   /** Of the preview the yes is to, while it waits for one. */
   mark?: string;
   /** The conversation held content from outside when it was asked. */

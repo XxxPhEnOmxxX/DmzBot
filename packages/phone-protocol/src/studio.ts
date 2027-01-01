@@ -19,6 +19,8 @@ export interface StudioNode {
   warnings?: string[];
   /** The reader sees the bot and not what it has. */
   items?: "withheld";
+  /** How many connections a bot is missing and waits for, for who configures it (2026-12-27-89). */
+  asks?: number;
   /** What a bot has, when its items did not come because its branch was not asked for: by family, each one's name, with
    * the end of its id where that is another (`studioItemId`). */
   has?: Record<string, (string | [name: string, key: string])[]>;
@@ -60,8 +62,8 @@ export interface StudioItem {
   can: StudioAction[];
 }
 
-/** A line of permission outside the tree. */
-export interface StudioLink { id: string; from: string; to: string; kind: string; state: string; can: StudioAction[] }
+/** A line of permission outside the tree. `administration`: an agent link made by who administers (ADR 0038). */
+export interface StudioLink { id: string; from: string; to: string; kind: string; state: string; administration?: true; can: StudioAction[] }
 
 export interface StudioView {
   /** Digest of what this reader gets; also the ETag. */
@@ -78,7 +80,8 @@ export interface StudioView {
 
 /** What a group lacks: "no-bots", "no-coordinator", and "no-resource" when its bots have no way to a person. Open: a client
  * passes over one it does not know. */
-export interface StudioWarning { code: string; group: string }
+/** `bot`: the one it is about, when it is about one. */
+export interface StudioWarning { code: string; group: string; bot?: string }
 
 /** One line of what a move gives or takes. */
 export interface StudioImpactLine { family: string; meaning: StudioMeaning; text: string }
@@ -137,6 +140,6 @@ export const studioViewSchema: z.ZodType<StudioView> = z.object({
     filter: z.union([z.enum(["all", "many"]), z.array(z.array(z.looseObject({ field: z.string(), is: z.string() })))]).optional(),
     can,
   })),
-  links: z.array(z.object({ id, from: id, to: id, kind: id, state: z.string(), can })),
+  links: z.array(z.object({ id, from: id, to: id, kind: id, state: z.string(), administration: z.literal(true).optional(), can })),
   unavailable: z.array(z.string()),
 });

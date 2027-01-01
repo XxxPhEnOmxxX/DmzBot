@@ -16,6 +16,7 @@ import { sealSender } from "./messengers/sender.ts";
 import { WORK_LINES_DB_FILE } from "./work-lines/db.ts";
 import { STATE_MARKER } from "./work-lines/session-state.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 type Dump = { prompt: unknown; systemPrompt?: string; mcpConfig: { mcpServers: { agents: { env: Record<string, string> } } } };
 const WAIT = { timeout: 90_000, interval: 150 };
@@ -65,7 +66,7 @@ describe("a conversation passed to another bot", () => {
     owner = server.ownerCookie();
     server.cookieFor(["connectors.manage", "bots.trust", "bots.manage"]);
     [op, ana] = [server.cookieFor([]), server.cookieFor(["bots.create", "connections.own"])];
-    for (const name of ["sales", "stock", "scale"] as const) bots[name] = (await ok(owner, "POST", "/api/bots", { name, visibility: "everyone" })).bot.id;
+    for (const name of ["sales", "stock", "scale"] as const) bots[name] = (await ok(owner, "POST", "/api/bots", withOnly({ name, visibility: "everyone" }, "teamwork", "skill-authoring", "files"))).bot.id;
     const people = (await ok(owner, "GET", "/api/team/people")).people as { key: string; email: string }[], { email } = (await ok(op, "GET", "/api/identity/me")).person;
     for (const bot of Object.values(bots)) await ok(owner, "PUT", `/api/bots/${bot}/operators`, { operators: [`person:${people.find((one) => one.email === email)!.key}`] });
     own = ((await ok(ana, "GET", "/api/bots")).bots as Array<{ id: string; threadId: string; defaultBot?: object }>).find((one) => one.defaultBot)!;
@@ -181,6 +182,7 @@ describe("a conversation passed to another bot", () => {
     writes("rui", "hold-stop leave me alone");
     await turnOf("leave me alone");
     expect((await tool({ action: "stop_messages" })).status).toBe(200);
+    expect(audits("agents.messenger-stop-asked"), "what the bot's tool did is in the audit").toHaveLength(1);
     letGo();
     await vi.waitFor(async () => { expect((await detail((await lines(bots.sales)).at(-1)!.id, bots.sales)).sessions.length).toBeGreaterThan(0); expect(out("rui")).toHaveLength(1); }, WAIT);
     await new Promise((resolve) => setTimeout(resolve, 2_000));

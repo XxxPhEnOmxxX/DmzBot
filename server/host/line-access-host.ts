@@ -48,7 +48,9 @@ export interface LineAccessHostDeps {
   /** Who writes in this line by a messenger goes on with another bot (host/messenger-transfer.ts). */
   transfer?: WorkLinesRouteDeps["transfer"];
   /** What becomes of what an operator writes to who the line is with (host/messenger-operator.ts). */
-  messengers?: { outOf: NonNullable<WorkLinesRouteDeps["outOf"]> } & Pick<LineReplyDeps, "isOut" | "barred" | "begin">;
+  messengers?: { outOf: NonNullable<WorkLinesRouteDeps["outOf"]>; failedOuts?: WorkLinesRouteDeps["failedOuts"];
+    /** Whether this person answers for what that line holds of a channel that fell, and still may (2026-12-27-99). */
+    readsDown?(line: Line, person: string): boolean } & Pick<LineReplyDeps, "isOut" | "barred" | "begin">;
 }
 
 export function lineAudience(line: Line): Audience {
@@ -71,7 +73,8 @@ export function createLineAccessHost({ on, lines, places, store, operators, peop
     // Of who writes there none has an account here: a line of another person is of another origin (ADR 0034, as amended).
     owns(key, line) {
       const bot = store.bot(line.bot);
-      return (line.origin === "contact" || isGroupLine(line)) && bot != null && defaultBotPerson(bot) === key && people.byKey(key)?.state === "active";
+      if ((line.origin === "contact" || isGroupLine(line)) && bot != null && defaultBotPerson(bot) === key) return people.byKey(key)?.state === "active";
+      return messengers?.readsDown?.(line, key) === true;
     },
     isOperator: operators.isOperator,
     privateTo(threadId, who) {
@@ -121,7 +124,7 @@ export function createLineAccessHost({ on, lines, places, store, operators, peop
       const key = who.slice(who.indexOf(":") + 1);
       return (who.startsWith("bot:") ? store.bot(key)?.name : personName(key) ?? people.byKey(key)?.name) || null;
     },
-    ...(transfer ? { transfer } : {}), ...(reply ? { reply } : {}), ...(messengers ? { outOf: messengers.outOf } : {}), mayTransfer: (person, line) => access.allows({ person }, line.id, "take") === "operator",
+    ...(transfer ? { transfer } : {}), ...(reply ? { reply } : {}), ...(messengers ? { outOf: messengers.outOf, failedOuts: messengers.failedOuts } : {}), mayTransfer: (person, line) => access.allows({ person }, line.id, "take") === "operator",
     act, can: act.can, holdOf: ({ id }) => ({ paused: actions.held.holds.paused(id), takenBy: actions.held.holds.takenBy(id) }), personName: (key) => personName(key) ?? "",
     registry: lines.registry, bot: listed, sees,
     linesOf: places.linesOf, sessionsOf: (line, person) => sessionsOf(line, { person }), handedOn: (person, _line, sessions) => handedOn(person, sessions),

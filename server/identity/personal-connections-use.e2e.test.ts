@@ -125,9 +125,9 @@ describe("a person's own Gmail on a server", () => {
   }, 120_000);
 
   it("is still hers after another app of the bot is limited from the screen", async () => {
-    const { apps, personApps = [] } = (await server.answer("GET", `/api/bots/${anasBot.id}/resources`, ana)).body as { apps: { slug: string }[]; personApps?: string[] };
-    const connectorScopes = appLimits({}, [...apps.map(({ slug }) => slug), ...personApps], "slack", { level: "read" });
-    expect((await server.answer("PATCH", `/api/bots/${anasBot.id}`, ana, {}, { connectorScopes })).status).toBe(200);
+    const { apps } = (await server.answer("GET", `/api/bots/${anasBot.id}/resources`, ana)).body as { apps: { slug: string }[] };
+    const connectorScopes = appLimits({}, apps.map(({ slug }) => slug), "slack", { level: "read" });
+    expect((await server.answer("PATCH", `/api/bots/${anasBot.id}`, ana, {}, { connectorScopes, keepPersonApps: true })).status).toBe(200);
     const { mounted, finish } = await turn(ana, anasBot, "Read my mail again");
     expect(await call(mounted.own_apps!, "COMPOSIO_MULTI_EXECUTE_TOOL", { tools: [{ tool_slug: "GMAIL_FETCH_EMAILS", arguments: {} }] })).toContain("ANSWER_MARKER");
     await finish();

@@ -44,7 +44,6 @@ const EVERYDAY_KEYS: Record<string, readonly string[]> = {
     "vm.dest.vm",
   ],
   "the bot panel": [
-    "botOverview.line.computer", "botOverview.line.privateWorkspace", "botOverview.preference.cloud", "botOverview.preference.vm",
     "botSettings.replyStyle.conversationalHint", "voice.engine",
   ],
   "adding and sharing a bot": ["newBot.presetKeeps", "template.neverShared", "template.arrives"],

@@ -82,7 +82,7 @@ describe("the capabilities a conversation goes by", () => {
     const request = (bot: SwitchedBot) => ({
       env: agentsServerEnv({ threadId: "a", bot, room: false, teamComputer: false, host: room }, { generation: "g", depth: 0, skillAuthoring: true }, () => "token", "http://127.0.0.1"),
       notice: toolsOffPart(bot).text,
-      prompt: toolScopePrompt(undefined, capabilitiesOff(bot)).say("Save it with memory_update. Publish it with publish_page."),
+      prompt: toolScopePrompt(undefined, capabilitiesOff(bot), false).say("Save it with memory_update. Publish it with publish_page."),
     });
     const own = request(plain);
     expect(own.notice).toBe("");

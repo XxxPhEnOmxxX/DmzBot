@@ -2,7 +2,7 @@
 import type { IdleHours } from "../../../shared/idle-hours";
 import type { Mandate } from "../../../shared/mandate";
 import type { OrgOperation } from "../../../shared/org";
-import type { GroupMark, GroupMode, LinkTarget, MessengerPermission, PersonalPolicy, Place, StartRule } from "../../../shared/messengers";
+import type { ChosenTemplate, GroupMark, GroupMode, LinkTarget, MessengerPermission, PersonalPolicy, Place, StartRule } from "../../../shared/messengers";
 import { parseNodeId, STUDIO_ROOT, type StudioApplied, type StudioItem, type StudioPreview } from "../../../shared/studio";
 import { t } from "@/lib/i18n";
 import { api, ApiError } from "@/state/api";
@@ -17,11 +17,14 @@ export type StudioOperation =
   | { op: "change_group"; group: string; parent: string }
   | { op: "release_resource"; family: "mcp" | "app"; name: string; node: string }
   | { op: "activate_unit"; group: string }
+  | ConnectionOperation
   | LinkOperation
   | ChannelOperation
   | TriggerOperation
   | ItemOperation
   | WorkOperation;
+/** What a bot's connections are changed by; `opens` switches the item on in the bot as well (server/studio/connection-operations.ts). */
+export type ConnectionOperation = { bot: string; items: string[] } & ({ op: "connect_bot"; opens?: true } | { op: "disconnect_bot" });
 /** Who a group turns to and how it gives out demands (2026-12-27-81). */
 export type WorkOperation = Extract<OrgOperation, { op: "set_group_work" }>;
 type OfChannel = { channel: string; revision: number };
@@ -31,7 +34,9 @@ export type ChannelOperation =
   | (OfChannel & { link: string } & ({ op: "change_link"; permissions?: MessengerPermission[]; strangers?: boolean; mandate?: Mandate; start?: StartRule; idleHours?: IdleHours | null } | { op: "unlink_bot"; heir?: string } | { op: "resume_link_starts" }))
   | { op: "add_channel"; kind: string; name: string; place: Place; bot?: LinkTarget }
   | { op: "set_channel_policy"; policy: PersonalPolicy; was: PersonalPolicy }
+  | (OfChannel & { op: "set_channel_templates"; templates: ChosenTemplate[] })
   | { op: "release_starts" }
+  | { op: "add_contact"; channel: string; name: string; phone: string }
   | TriggerOperation
   | EventChannelOperation
   | GroupOperation;
@@ -102,6 +107,8 @@ async function send<T>(path: string, body: object): Promise<ChangeAnswer<T>> {
 
 export const previewChange = (operation: StudioOperation) => send<StudioPreview>("/api/studio/preview", { operations: [operation] });
 export const applyChange = (operation: StudioOperation, mark?: string) => send<StudioApplied>("/api/studio/apply", { operations: [operation], ...(mark !== undefined && { mark }) });
+/** By the receipt in the conversation, which is then shown as undone. */
+export const undoReceipt = (threadId: string, requestId: string) => send<object>(`/api/threads/${encodeURIComponent(threadId)}/undo`, { requestId });
 /** `notice` is what it could not put back, in the person's language. */
 export const previewUndo = (change: string) => send<StudioPreview>(`/api/studio/changes/${encodeURIComponent(change)}/preview`, {});
 export const undoChange = (change: string, mark?: string) => send<{ notice?: string }>(`/api/studio/changes/${encodeURIComponent(change)}/undo`, mark === undefined ? {} : { mark });

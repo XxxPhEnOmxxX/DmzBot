@@ -9,6 +9,7 @@ import { openMessengers } from "./db.ts";
 import type { MessengerAbilities, MessengerConnection, Outgoing, Sender } from "./driver.ts";
 import { createGate } from "./gate.ts";
 import { createOutbox, type Outcome, type OutItem } from "./outbox.ts";
+import { openSender, sealSender } from "./sender.ts";
 import { createRename } from "./rename.ts";
 import { testLink } from "./testing/link.ts";
 import { PROFILES } from "./testing/profiles.ts";
@@ -86,6 +87,14 @@ describe("a contact the service says has another id now", () => {
     expect(box.all("conversations")[0]).toMatchObject({ owner: "orders", contact: had.contact });
     expect(box.blocks.standing("c", String(had.contact))).toEqual({ asked: expect.any(Number), admin: true });
     expect([box.blocks.about("c", box.ref("lia2")).admin, box.blocks.about("c", box.ref("lia")).admin]).toEqual([true, false]);
+  });
+
+  it.each([["a name", "Lia Souza", ["Lia Souza", false]], ["no name", undefined, ["Lia", true]], ["an empty name", "", ["Lia", true]]])("keeps the name said of them only while the service tells %s", (_, name, kept) => {
+    const box = fixture(), row = box.all("contacts")[0]!, id = String(row.id);
+    box.store.db.prepare("UPDATE contacts SET sealed = ? WHERE id = ?").run(sealSender(box.store, "contact", id, { id: "lia", name: "Lia", said: "order" }), id);
+    box.rename.renamed("c", "lia", { id: "lia2", ...(name === undefined ? {} : { name }) });
+    const sender = openSender(box.store, "contact", id, box.all("contacts")[0]!.sealed as Uint8Array)!;
+    expect([sender.name, sender.said === "order"]).toEqual(kept);
   });
 
   it("answers to the new id", async () => {
@@ -231,5 +240,49 @@ describe("a server that stops in the middle of a change", () => {
       await box.settle();
       expect([box.texts(), box.to()], `${at} ${again}`).toEqual([["one"], ["lia2"]]);
     }
+  });
+});
+
+it("keeps who was ignored ignored under the new id", () => {
+  const box = fixture();
+  box.store.db.prepare("INSERT INTO left_ignored (channel, ref, at) VALUES ('c', ?, 1)").run(box.ref("lia"));
+  box.change();
+  box.yes();
+  expect(box.all("left_ignored").map((row) => (row as { ref: string }).ref)).toEqual([box.ref("lia2")]);
+});
+
+describe("someone registered by their phone, once the service says their id", () => {
+  const PHONE = "+5511955550101";
+  const registered = (box: ReturnType<typeof fixture>) => createWho({ store: box.store, spaceOf: () => "one", personOf: () => null }).register("c", { id: PHONE, conversation: PHONE }, PHONE, "Rui", "adm").contact;
+  const found = (box: ReturnType<typeof fixture>) => createWho({ store: box.store, spaceOf: () => "one", personOf: () => null }).contactByPhone("c", PHONE);
+  const told = (box: ReturnType<typeof fixture>) => box.rename.renamed("c", PHONE, { id: "BR.9", phone: PHONE });
+
+  it("is no longer marked, and is still found by the phone", () => {
+    const box = fixture(), contact = registered(box);
+    told(box);
+    expect([box.all("provisional"), found(box)]).toEqual([[], contact]);
+  });
+
+  // Security: an admin's block of the number goes on to the id the service tells for it.
+  it.each([["alone", false], ["joined to who had written by the new id", true]])("stays blocked where an administrator blocked whoever had the phone (%s)", (_case, wrote) => {
+    const box = fixture(), who = createWho({ store: box.store, spaceOf: () => "one", personOf: () => null });
+    who.conversationOf("c", { is: "delete", of: "x", id: "n", at: 1, conversation: { id: "BR.1", kind: "direct" }, from: { id: "BR.1", phone: PHONE } });
+    const idOf = (id: string) => String(box.store.db.prepare("SELECT id FROM contacts WHERE ref = ?").get(box.ref(id))!.id);
+    box.blocks.block("c", idOf("BR.1"), "admin", "adm");
+    box.store.db.exec("DELETE FROM conversations; DELETE FROM contacts");
+    registered(box);
+    if (wrote) box.from("BR.9");
+    told(box);
+    expect(box.blocks.standing("c", idOf("BR.9")).admin).toBe(true);
+    expect(box.blocks.about("c", box.ref("BR.9")).admin).toBe(true);
+  });
+
+  it("is the one already known by that id, with the phone, when they had written meanwhile", () => {
+    const box = fixture();
+    registered(box);
+    box.from("BR.9");
+    const theirs = String(box.store.db.prepare("SELECT id FROM contacts WHERE ref = ?").get(box.ref("BR.9"))!.id);
+    told(box);
+    expect([box.all("provisional"), found(box)]).toEqual([[], theirs]);
   });
 });

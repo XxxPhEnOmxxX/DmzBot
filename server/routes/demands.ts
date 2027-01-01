@@ -39,6 +39,8 @@ const REFUSED = {
   missing: [404, "serverError.demands.missing"], "not-yours": [403, "serverError.demands.notYours"], changed: [409, "serverError.demands.changed"], closed: [409, "serverError.demands.closed"],
   open: [409, "serverError.demands.open"], working: [409, "serverError.demands.working"], "not-waiting": [409, "serverError.demands.notWaiting"], cycle: [409, "serverError.demands.cycle"],
   unreachable: [409, "serverError.demands.unreachable"], "no-person": [400, "serverError.demands.noPerson"], nothing: [409, "serverError.demands.nothing"], bad: [400, "serverError.demands.bad"],
+  // A bot is refused this, never a person on screen.
+  "asked-to-stop": [403, "serverError.demands.notYours"],
 } as const satisfies Record<DemandRefusal, readonly [number, UserErrorKey]>;
 
 export interface DemandsRouteDeps extends Pick<DemandCommands, "runDemand" | "may"> {

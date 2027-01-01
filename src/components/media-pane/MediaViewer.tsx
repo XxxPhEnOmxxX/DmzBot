@@ -200,7 +200,7 @@ export function ImageStage({ src, name, full, onNavigate }: { src: string; name:
       onPointerUp={endPointer}
       onPointerCancel={endPointer}
       className={cn(
-        "relative flex size-full min-h-0 select-none items-center justify-center overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60",
+        "relative flex size-full min-h-0 select-none items-center justify-center overflow-hidden outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-accent/60",
         // At fit the page keeps its own vertical scroll; sideways swipes and two-finger zoom are the picture's. Zoomed, every
         // drag pans the picture. (Native pinch is not given back: it would zoom the whole app, not the picture.)
         zoom.scale > 1 ? "touch-none cursor-grab active:cursor-grabbing" : "touch-pan-y cursor-zoom-in",

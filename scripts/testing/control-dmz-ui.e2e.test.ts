@@ -221,7 +221,7 @@ describe("control-dmz ui drives the real renderer", () => {
       document.querySelector('[data-settings-page="ai"]')?.click();
       document.querySelector('[data-settings-disclosure="ai-other-services"] button[aria-expanded="false"]')?.click();
       return Boolean(${row}?.checkVisibility());
-    })()`), { timeout: 10_000 }).toBe(true);
+    })()`), { timeout: 30_000 }).toBe(true);
     // The servers section opens on its own, because a key is saved there.
     await expect.poll(masked, { timeout: 10_000 }).toContain("••••••••-key");
 

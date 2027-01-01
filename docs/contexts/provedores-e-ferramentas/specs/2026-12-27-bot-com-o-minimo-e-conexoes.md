@@ -95,7 +95,7 @@ O alcance real de uma capacidade é **conexão ∩ limites ∩ o que a instalaç
 
 ### O campo (P2)
 
-`connections?: ConnectionId[]` no registro do bot. `ConnectionId` é uma lista fechada: os ids do catálogo de capacidades, `browser` e `computer`. O mínimo da P1 não é gravado: vale para todos.
+`connections?: ConnectionId[]` no registro do bot. `ConnectionId` é uma lista fechada: os ids do catálogo de capacidades, `browser`, `computer` e as duas skills embutidas sem capacidade, `dmzbot-docs` e `social-posts` (emenda de 2026-12-30, Chefe, por delegação; revisável: [registro](../../../changes/registro/2026-12-27-89.md)). O mínimo da P1 não é gravado: vale para todos.
 
 - **Um regime só.** O bot tem o mínimo e o que está na lista. Campo ausente é o mesmo que lista vazia. Não há bot “anterior”, nem leitor que trate dois casos.
 - **Bots que já existem ficam com o mínimo** quando a regra passar a valer, inclusive os do ambiente de testes. Não há instalação em produção, e não se converte nada: quem os usa conecta o que precisa.
@@ -116,7 +116,7 @@ O alcance real de uma capacidade é **conexão ∩ limites ∩ o que a instalaç
 | Recorte de quem não edita (`memberBot`) | o campo não sai |
 | Piso (`managerLimits`) | não inclui o campo: nascer sem não é limite posto por alguém |
 
-**Desligar.** O dono, ou quem edita, desconecta. Quem gere um bot que não é seu, ao desligar, grava também o limite de hoje, que vira piso pela regra que já existe. Sem isso, o dono o religaria em seguida.
+**Desligar.** O dono, ou quem edita, desconecta. Quem gere um bot que não é seu, ao desligar, grava também o limite de hoje, que vira piso pela regra que já existe. Sem isso, o dono o religaria em seguida. Nas duas skills embutidas não há esse limite: o que o gerente desliga, o dono pode religar, porque são só texto e não dão ferramenta nem acesso (emenda de 2026-12-30).
 
 ### Restaurar um backup
 
@@ -209,7 +209,7 @@ Nascer sem uma capacidade não é limite de ninguém, então conectá-la não co
 
 **A ferramenta** `request_connection` `{ item, reason }`. `item` é um id do catálogo ou o nome exato de um servidor ou app da empresa; `reason`, até 200 caracteres. Ela só registra: nunca conecta. A resposta ao bot diz que está pedido e manda seguir com o que dá.
 
-**O registro.** Um pedido aberto por bot e item, com motivo, data, conversa de origem e quem pediu o trabalho. Repetir atualiza o motivo, sem aviso novo. Fecha quando o item é conectado, quando alguém recusa ou quando o bot é apagado. Um item recusado não gera outro aviso por 30 dias, mas a ficha o mostra. São no máximo 20 abertos por bot. Motivo e conversa são sempre do mesmo pedido, o último, e saem quando ele fecha. De alguém de fora guarda-se só “de fora”, nunca quem.
+**O registro.** Um pedido aberto por bot e item, com motivo, data, conversa de origem e quem pediu o trabalho. Repetir atualiza o motivo, sem aviso novo. Fecha quando o item é conectado, quando alguém recusa ou quando o bot é apagado. Um item recusado não gera outro aviso por 30 dias, mas a ficha o mostra. São no máximo 20 abertos por bot. Motivo e conversa são sempre do mesmo pedido, o último, e saem quando ele fecha; a exceção: um pedido de alguém de fora não substitui nada do que uma pessoa de dentro pediu. De alguém de fora guarda-se só “de fora”, nunca quem.
 
 **O que acontece, conforme quem está na conversa:**
 

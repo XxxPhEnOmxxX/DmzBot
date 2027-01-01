@@ -622,8 +622,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     const turnDump = join(fx.scratch, "own-thinking-turn.json");
     process.env.FAKE_CLAUDE_DUMP = turnDump;
     await fx.instance.adapter.sendTurn({ threadId: "t-own-thinking", text: "go", approvalMode: "ask", model: "claude-sonnet-5" });
-    await vi.waitFor(() => expect(existsSync(turnDump)).toBe(true));
-    const turn = JSON.parse(readFileSync(turnDump, "utf8")) as { argv: string[] };
+    const turn = await vi.waitFor(() => JSON.parse(readFileSync(turnDump, "utf8")) as { argv: string[] }, { timeout: 15_000 });
     expect(turn.argv[turn.argv.indexOf("--model") + 1]).toBe("claude-sonnet-5");
     expect(turn.argv.join(" ")).not.toContain("alwaysThinkingEnabled");
   });

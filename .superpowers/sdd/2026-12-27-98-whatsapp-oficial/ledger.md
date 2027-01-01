@@ -4,23 +4,24 @@ Mudança: 2026-12-27-98
 Responsável: exec-98; `server/messengers/drivers/whatsapp-official*`, `server/messengers/testing/fake-whatsapp-official.ts` e, no núcleo de canais, só o que cada passo do plano nomeia
 Base: 2026-12-29, branch `dev/2026-12-27-98-contrato`, sobre a `origin/main` com o #1099
 Autorização: spec e plano aprovados pelo Chefe em 2026-12-28, por [delegação do usuário](../../../docs/changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md); goal de 2026-12-29. P1 a P14 só contra o serviço falso; nenhuma chamada à Meta
-Progresso: P1 a P7 e P9 a P12 na `main` (#1152 e #1191); P8 feito na branch `dev/2026-12-27-98-inicio`, à espera da ponta; U3 (7 dias) feita na branch `dev/2026-12-27-98-janela-7-dias`, empilhada sobre o P8
-Evidência: ver a seção de cada passo
-Bloqueios: a parte de automação do P8 espera o P12 da 97; o nó de canal do P14 espera a T13 e a T19b da 87; P15 espera o usuário presente
-Próxima ação: P13, P14 (componentes primeiro), P16; P15 e P17 com o usuário
+Progresso em 2027-01-01: tudo o que não depende da prova está na branch `mudanca/2026-12-27-98` (P1 a P7 e P9 a P12 já na `main`, #1152 e #1191), com a automação do P8 (grupo D) no servidor e na tela
+Evidência: ver a seção de cada passo e o [relatório](report.md)
+Bloqueios: P15 espera o usuário presente
+Próxima ação: o P15 com o usuário
 
 [Spec](../../../docs/contexts/integracoes-e-servicos/specs/2026-12-27-canal-do-whatsapp-api-oficial.md) · [plano](../../../docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-api-oficial.md) · [ADR 0035](../../../docs/architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md)
 
 | Passo | Estado |
 | --- | --- |
 | P1 a P7 | na `main` |
-| P8 | feito na branch `dev/2026-12-27-98-inicio`; sem a automação |
-| U3 | feita na branch `dev/2026-12-27-98-janela-7-dias` |
+| P8 | feito: início por ordem e por automação, com a caixa da declaração na tela |
+| U3 | feita |
 | P9 a P12 | na `main` |
-| P13 | a fazer |
-| P14 | a fazer; protótipo liberado pelo usuário (leitura do Chefe) |
-| P15 e P16 | com o usuário presente |
-| P17 | liberado pela U4; com o usuário |
+| P13 | feito: rotas, textos e ponta a ponta contra o serviço falso |
+| P14 | feito: telas de conectar, resultado, modelos e motivos |
+| P15 | com o usuário presente; a linha no registro só entra com ele |
+| P16 | feito: charter, registro, relatório e roteiro |
+| P17 | feito: servidor e tela |
 
 ## Decisões do Chefe em 2026-12-29
 
@@ -183,3 +184,90 @@ Próxima ação: P13, P14 (componentes primeiro), P16; P15 e P17 com o usuário
 
 - O que perdeu a janela falha como `window` aos 7 dias, e não mais às 24 horas, pela resposta do usuário de 2026-12-29. Vermelho lido antes do código.
 - Ruling: ao ficar retida pela janela, a mensagem perde a marca de quando começou a esperar a vez. Sem isso, um aviso com horário, solto dias depois, falhava como `paced` na primeira espera. **Custo se errado:** quem já esperou quase um dia pela vez ganha mais um dia depois de a pessoa escrever.
+
+## P13 — rotas
+
+- `kinds` diz `available` e, sem endereço público, `why: "public-address"`; o cadastro recusa (`address`); `GET /api/messengers/:id/call-address` dá endereço e código só a quem administra o canal. Vermelho lido antes do código; a trava de permissão, retirada, derrubou o teste.
+- O ponta a ponta ficou na seção seguinte.
+
+## P13 — modelo no lugar do texto, textos e ponta a ponta
+
+- **Defeito achado pelo ponta a ponta:** a fila mandava o modelo junto do texto, contra o contrato, e a conexão oficial o recusa: nenhum lembrete nem início por modelo sairia por ela. Sem efeito em uso, porque a conexão não está no registro. Vermelho lido (4 testes) antes da correção de uma linha em `outbox.ts`.
+- Ponta a ponta contra o serviço falso, com motor falso: conectar; assinatura errada; reinício com arquivo e voz num turno só; morte depois de enviar (a resposta sai uma vez a mais, pela regra da fila); morte entre ler e gravar (nada perdido nem dobrado); início por modelo com dois campos; pergunta guardada pela janela e entregue com três botões; transferência entre bots; canal pessoal proibido; varredura em disco, log, auditoria e backup.
+- `registry.test.ts` prova a linha pronta fora do registro (retirada a barreira, cai). A guarda do núcleo é a `core.guard.test.ts` existente.
+- Os textos do tipo (`messengers.kind.whatsapp-official.*`) ficam no P14, com a tela. **Decisão do Chefe por delegação de 31/12.**
+- Textos do endereço (recusa do cadastro e aviso ao remover o canal): **decisão do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”), com o texto dele. O aviso ao remover um canal chamado de fora deixa de falar em celular (decisão 4, “Todas recomendações”, 31/12).
+- Dublê: a morte entre ler e gravar entra pelo gancho de teste (`DMZ_TEST_DIE_ON_RECEIVE`), sem nada no produto.
+- Anotados da revisão do P13 (31/12): o ponta a ponta remove o canal e confere no serviço falso que o endereço saiu (retirado o `signOut`, cai); um modelo sai uma vez só, qualquer que seja o tamanho do texto que ele representa (vermelho lido: saía 4 vezes). O terceiro anotado, o código de verificação na query do GET, que um proxy pode registrar, vira uma frase na documentação de instalação no P16.
+
+## P17 — contato cadastrado pelo telefone (servidor, sem tela)
+
+- Banco dos canais 15 (dado pelo Chefe): marca de provisório e telefone só por referência com chave, por canal. A conexão pode declarar `byPhone` (endereço de um telefone sem consultar o serviço), nunca ao lado de `find`.
+- `add_contact`: só pela tela, só por quem administra o canal, um por chamada, com “sim”. O histórico do Studio guarda só a operação e o canal; a auditoria, quem e o canal. **Decisão do Chefe por delegação de 31/12:** pedir o “sim”; textos dele; telefone nunca em log, erro ou auditoria.
+- Modo oficial: a um telefone vai `to`, nunca `recipient`; o primeiro aviso com identificador, ou a resposta, gera um `renamed` antes da mensagem, também com o nono dígito brasileiro trocado. O telefone à espera fica na sessão selada do canal, por 30 dias.
+- Barreiras retiradas uma a uma e o teste caiu: quem administra (sem a checagem), bot (caminho aberto). Provisório sem vínculo: vermelho lido antes da linha.
+- Início por telefone: a ordem acha, depois do “sim”, só quem escreveu ou foi cadastrado (`messenger-recipient.ts`), sem consultar o serviço nem contar pergunta no limite; `starts.ts` e `host/messenger-order.ts` não mudaram. Vermelho lido (5 testes).
+- Linha do histórico do Studio para o cadastro (“Cadastrou um contato no canal {channel}.”): **decisão do Chefe por delegação de 31/12**, texto aprovado.
+
+## P17 — conserto da revisão (31/12)
+- Um bloqueio de administrador vale para o número: contato cadastrado pelo telefone conta como quem o serviço não nomeia, também depois de esquecido e recadastrado, e o bloqueio passa para o id que o serviço informar. Vermelho lido nos testes da ordem; retiradas as duas proteções, 4 testes caem.
+- “Parar” e bloqueio casam o mesmo número com ou sem o 9 (Brasil) ou o 1 (México): a regra que a conexão já usava passou a `messengers/phone.ts` e vale nas marcas e no cadastro. O 9 só conta em celular (depois dele vem 6 a 9): fixo e celular de mesmos dígitos são dois números (achado da revisão, vermelho lido). Limite que fica: um número “9” seguido de 1 a 5 não casa com a forma sem o 9. Vermelho lido (4 casos). Marcas de telefone gravadas antes com os dígitos crus não casam mais; não há instalação em produção.
+- Limite que fica: quem escreve sem telefone (nome de usuário) não se liga ao cadastro.
+
+## P14 — telas (31/12, exec-98a)
+
+- Lista “Modelos” no nó do canal: interruptor abre o texto na própria linha, com o cartão de confirmação do Studio logo abaixo (decisão do Chefe por delegação de 31/12). Rascunho; o código final espera o olhar do Chefe nas capturas.
+- Quem só vê o canal passa a pedir `/api/messengers/kinds` para saber se há modelos a contar; o teste dos gatilhos passou a listar essa chamada.
+- Ajustes às capturas (decisão do Chefe por delegação de 31/12): idioma pelo nome no idioma da tela; “Usado para: aviso de pendência” (o modelo que o produto envia para dizer que há mensagem esperando); a confirmação diz qual modelo muda e o que os bots passam ou deixam de poder, e se vale para quem ainda não escreveu.
+- `/api/messengers/kinds`, para quem só vê o canal: o catálogo fixo dos tipos (o que cada um faz, nomes dos campos sem valores, se é simulado ou de risco) e se o tipo pode ser ligado neste servidor (`available`/`why`). Nada do canal além da contagem, que vem de `/templates`.
+- Nome verificado (spec §9, passo “Resultado”): acréscimo neutro ao contrato, `DriverContext.accountName`. Fica só em memória, lido a cada abertura e a cada releitura do número: sem coluna nem versão de banco. Só quem administra o canal o recebe (`MessengerView.accountName`); nunca vai a log nem auditoria; o servidor o corta a uma linha de 100 caracteres. Ordem do Chefe: “só a quem administra, nunca em log nem auditoria”.
+- Texto de modelo vindo do serviço é cortado no driver (anotado da exec-rev3): nome e idioma que passem de 512/32 caracteres ou não sejam uma linha não são listados (são a chave de envio, não dá para cortar); texto acima de 4096 é cortado e o modelo não pode ser ligado; categoria e estado em 64.
+- Retiradas feitas pela exec-rev3 no P14 parte 1 (orquestracao/revisao-98-p14.md), cada uma derruba teste: ramo `!manages` dos modelos; `operates` na contagem de falhas; `accept` no servidor; `mayManage` na operação; `if (!manages) throw` da rota.
+
+## Faltas de tela F2 e F5 (31/12, exec-98b)
+
+- **F2, cadastrar contato:** protótipo visto e liberado pelo Chefe por delegação de 31/12 (decisão 98.5). Passo dentro da janela “Contatos”, só a quem administra e só em tipo que inicia por modelo (`can.starts === "template"`; o servidor recusa de todo modo). A lista não muda para quem só vê o canal. Um par de botões por vez; sucesso diz “Contato cadastrado.”; número já cadastrado mostra a linha do servidor sem “Aplicar”; número sem código do país marca o campo e devolve o foco.
+- **F5, “Mandar de novo” (decisão do Chefe por delegação de 31/12):** aparece na mensagem que falhou pela janela, só a quem assumiu a linha e só onde há texto; põe o texto na caixa, sem enviar. Caixa com texto: o botão espera e diz por quê. Sem rota nova.
+- **Falha tardia pela janela (decisão do Chefe por delegação de 31/12):** motivo próprio `window-late` e frase própria; antes a tela dizia que a mensagem tinha esperado 7 dias.
+
+## P16 — documentos (31/12, exec-98a)
+
+- Charter, tabela da 84 (grupos: nenhum), guia de instalação (`docs/self-hosting.md`), roteiro da prova e relatório. A parte da automação fica a completar com o grupo D.
+- **Frase da 95 no aviso do QR Code (decisão do Chefe por delegação de 31/12, opção A):** não entra agora, para a tela não apontar para um tipo que não é oferecido; entra no commit que puser o tipo no registro. Um teste em `registry.test.ts` prende as duas coisas nos dois sentidos.
+- **Falha imediata pela janela (decisão do Chefe por delegação de 31/12):** nada esperou, então a frase não fala em dias: `window-no-reminder` (sem modelo de aviso de pendência) e `window-closed` (há modelo e falta permissão de mandá-lo). `window` fica para o que esperou os 7 dias.
+
+## Decisão 21: banco ilegível responde 503 (31/12, exec-98a)
+
+- **Decisão do Chefe por delegação de 31/12**, desfazendo o ruling do P2 (“a porta responde 404… A Meta repete do mesmo jeito”, nunca conferido): a porta `/hooks/mg_…` responde 503 com `Retry-After` enquanto o módulo está fechado, como a spec §4 (“todo outro fim é 503”). Vale para todo endereço desse formato, porque sem o banco não se distingue canal; nada se revela. Vermelho lido antes do código.
+- Tabela 7.2 do preparo: **decisões 9 a 20 e 22 a 30 confirmadas pelo Chefe por delegação em 31/12**; a 21 desfeita (acima).
+
+## Grupo D: a automação no canal com modelos (P8, 31/12, exec-85a)
+
+Decisão do Chefe por delegação de 31/12 ("Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"), sobre as seis perguntas do preparo:
+
+1. Frase e ajuda da declaração aprovadas em pt e en.
+2. Trocar "a quem", "por que" ou a fonte desmarca a caixa (tela).
+3. A declaração é exigida sempre que o canal é de modelos, mesmo a quem já escreveu ou é da casa.
+4. Sem segunda barreira em `starts.ts`: a de `stands`, antes e depois de perguntar ao serviço.
+5. A API aceita salvar sem a declaração e a recusa é no início; a tela não salva sem ela.
+6. Motivo próprio no registro da recusa, `no-consent`.
+
+Feito aqui: `writeOutside.agreed` (ampliar só na tela), `able.writeOutsideDeclares`, a recusa, `relation: "agreed"` no início e `writeOutsideAgreed` na auditoria do mandato. Sem coluna nova: o mandato é arquivo. A caixa na tela e as duas chaves dela são da exec-97d, por cima deste commit. Autorização antiga não tem a declaração: no canal de modelos passa a ser recusada.
+
+Desvio do plano: `starts.ts`, `messenger-order.ts`, a ferramenta `write_first` e os goldens não mudaram (a ordem de uma pessoa já declarava, e o campo `template` já existia).
+
+## Grupo D: a caixa na tela (P8, 01/01, exec-97d)
+
+A caixa aparece depois de "Pessoas por dia", só onde o servidor diz `writeOutsideDeclares`; Confirmar fica parado sem ela; trocar a quem, por que, o tipo da fonte, o campo ou a ferramenta desmarca; onde não é pedida, a declaração gravada volta no PUT.
+
+Decisões do Chefe (01/01, por delegação):
+
+- Borda "fonte fora da lista + canal que pede declaração + mandato sem `agreed`": a tela não salva, porque marcar a declaração numa autorização sem fonte válida não serve para nada; mas diz por que ("Não dá para salvar: a fonte do número não está disponível."). A frase vale para todo caso em que a fonte indisponível trava o salvar; campo só por preencher não a mostra. Desligar "escrever primeiro" salva o resto.
+- A regra de só estreitar vale para a parte "escrever primeiro", não para o mandato inteiro.
+- Quando a declaração é a única coisa que falta, o rodapé diz "Para salvar, marque a declaração."; a fonte indisponível tem prioridade, uma frase por vez, ligada ao Confirmar por `aria-describedby`.
+
+## Nome dito: quem disse (31/12, exec-85a)
+
+Decisão do Chefe: o contato guarda quem deu o nome, `said: "order" | "admin"`, e a lista só mostra "Nome informado por quem pediu a mensagem" para `order`. Some a regra que olhava o `provisional` na rota: a marca saía quando o serviço informava o id sem nome, e o nome digitado pelo administrador passava a dizer que veio de quem pediu. Limite: contato guardado antes disto (`said: true`) não mostra a linha; não há instalação em produção.
+
+Limite do grupo D: mensagem já aceita e agendada sai mesmo que a declaração ou a autorização seja retirada depois.

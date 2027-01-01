@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { LineDetail, LineView } from "../shared/work-lines.ts";
 import { readSeal } from "./messengers/seal.ts";
 import { sealSender } from "./messengers/sender.ts";
+import { liveFiles } from "./testing/live-files.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 
 const WAIT = { timeout: 90_000, interval: 150 };
@@ -17,8 +18,8 @@ const quiet = () => new Promise((resolve) => setTimeout(resolve, 2_000));
 type Contact = { id: string; lastAt: number; name: string | null; blocked: string[]; linked: boolean };
 
 /** The files that hold any of these words, but for what the fakes of this test keep. */
-const holding = (dataDir: string, words: string[]) => readdirSync(dataDir, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => join(one.parentPath, one.name))
-  .filter((path) => { const text = readFileSync(path, "latin1"); return words.some((word) => text.includes(word)); }).map((path) => path.slice(dataDir.length + 1));
+const holding = (dataDir: string, words: string[]) => [...liveFiles(dataDir)]
+  .filter(([, bytes]) => words.some((word) => bytes.includes(word))).map(([name]) => name);
 
 describe("whoever is not to be written to", () => {
   let folder: string, server: IdentityServer, owner: string, member: string, bot: string, channel = "", revision = 0;
@@ -140,6 +141,7 @@ describe("whoever is not to be written to", () => {
       expect(names.filter((name) => name.endsWith("quote.txt"))).toEqual([]);
       for (const key of [line, ...threads]) expect(names.filter((name) => name.includes(key)), key).toEqual([]);
     }, WAIT);
+    expect(holding(dataDir, ["RUI-SECRET"]), "it reads what is there").not.toEqual([]);
     // messages.db does not overwrite what is deleted.
     await vi.waitFor(() => { expect(holding(dataDir, ["LIA-SECRET", "Name of lia", "made for lia"]).filter((name) => !name.startsWith("messages.db"))).toEqual([]); }, WAIT);
     const db = new DatabaseSync(join(dataDir, "messengers.db"), { readOnly: true });

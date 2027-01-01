@@ -1,7 +1,8 @@
 // The work of a trigger speaking in its group (spec 2026-12-27-99, section 5).
 // Security invariants: a member chooses part of what the bot reads and everyone there reads what it answers, so a line that
 // ever reached anything its group may not see never speaks again. The mark is of the line, since its notes pass from one
-// work to the next; it is written before the call goes, it never goes away, and what cannot be written or read is a no.
+// work to the next; it is written before the call goes, it stays while anything of the line does (messenger-trigger-lines.ts),
+// and what cannot be written or read is a no.
 import type { ActionClass } from "../../shared/action-class.ts";
 import type { CapabilityId } from "../../shared/capabilities.ts";
 import type { TriggerSaw } from "../../shared/messengers.ts";

@@ -20,7 +20,7 @@ const node = (id: string, name: string, can: StudioAction[] = []): StudioNode =>
 const both = [yes("move_bot"), yes("arrange")], NONE: never[] = [];
 const base: StudioView = {
   version: "1", root: "company", unavailable: [], items: [], links: [],
-  nodes: [node("event-channel:e1", "Orders", [yes("link_event_channel")]), node("company", "Aurora", [yes("arrange"), yes("receive_bot")]), node("unit:pay", "Contas a pagar", [yes("arrange"), yes("receive_bot")]), node("unit:tax", "Fiscal", [yes("arrange"), yes("receive_bot")]), node("unit:lab", "Ensaios", [no("arrange", "org.manage"), no("receive_bot", "manages-group")]),
+  nodes: [{ ...node("event-channel:e1", "Orders", [yes("link_event_channel")]), state: "paused" }, node("company", "Aurora", [yes("arrange"), yes("receive_bot")]), node("unit:pay", "Contas a pagar", [yes("arrange"), yes("receive_bot")]), node("unit:tax", "Fiscal", [yes("arrange"), yes("receive_bot")]), node("unit:lab", "Ensaios", [no("arrange", "org.manage"), no("receive_bot", "manages-group")]),
     node("bot:a", "Ana", both), node("bot:b", "Beto", both), node("bot:t", "Tais", both), node("person:rui", "Rui")],
   places: [{ node: "event-channel:e1", parent: "company", side: "left", order: 1 }, { node: "unit:pay", parent: "company", side: "left", order: 0 }, { node: "unit:tax", parent: "company", side: "right", order: 1 }, { node: "unit:lab", parent: "company", side: "right", order: 2 },
     { node: "bot:a", parent: "unit:pay", order: 0 }, { node: "bot:b", parent: "unit:pay", order: 1 }, { node: "person:rui", parent: "unit:pay", order: 2 }, { node: "bot:t", parent: "unit:tax", order: 0 }],
@@ -149,6 +149,14 @@ describe("a line from an event channel", () => {
 });
 
 describe("the list, on a phone", () => {
+  it("says what an event channel is and how it is doing, not how many bots it holds", async () => {
+    flushSync(() => root.render(createElement(ListPage)));
+    await settle();
+    const row = container.querySelector('[data-studio-row][data-key$="event-channel:e1"]')!;
+    expect(row.textContent).toContain("Event channel · Off");
+    expect(row.textContent).not.toContain("bots");
+  });
+
   it("has the same menu on an event channel", async () => {
     flushSync(() => root.render(createElement(ListPage)));
     await settle();

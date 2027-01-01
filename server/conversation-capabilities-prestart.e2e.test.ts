@@ -28,7 +28,7 @@ beforeAll(async () => {
 afterAll(async () => { await server?.stop(); rmSync(dir, { recursive: true, force: true }); });
 
 it("starts a new conversation ahead only from a launch with the same capabilities", async () => {
-  const { bot } = await api("POST", "/api/bots", withOnly({ name: "Early" }, "pages"));
+  const { bot } = await api("POST", "/api/bots", withOnly({ name: "Early" }, "pages", "files"));
   await api("PATCH", `/api/bots/${bot.id}`, { computer: "off" });
   const newThread = async () => (await api("POST", `/api/bots/${bot.id}/tasks`)).task.threadId as string;
   const say = async (threadId: string, text: string) => {

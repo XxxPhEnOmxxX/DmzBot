@@ -104,6 +104,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET"], "/api/org"),
   base(["GET"], "/api/studio"),
   base(["GET"], "/api/studio/marks/:id"),
+  base(["GET"], "/api/studio/asks"),
   // Only nodes of the person's own reading, each with what the preview of its link says (server/studio/link-targets.ts).
   base(["GET"], "/api/studio/link-targets"),
   base(["GET"], "/api/studio/changes"),
@@ -123,6 +124,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET"], "/api/messengers/:id/contacts"),
   base(["GET"], "/api/messengers/:id/starts"),
   base(["GET"], "/api/messengers/:id/templates"),
+  base(["GET"], "/api/messengers/:id/call-address"),
   base(["GET"], "/api/messengers/:id/groups"),
   base(["POST"], "/api/messengers/:id/contacts/:contact/block"),
   base(["POST"], "/api/messengers/:id/contacts/:contact/unblock"),
@@ -191,6 +193,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["POST"], "/api/bots/:id/connector-cards/:id/resume"),
   base(["GET"], "/api/bots/:id/connector-cards/:id/status"),
   base(["GET", "POST"], "/api/bots/:id/connection-requests/:id"),
+  base(["GET"], "/api/bots/:id/connections"),
   base(["POST"], "/api/bots/:id/context"),
   // The route opens only the data of a conversation the person can see (data/routes.ts), whatever they manage.
   base(["GET"], "/api/bots/:id/data"),

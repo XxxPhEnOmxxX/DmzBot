@@ -58,7 +58,7 @@ export interface RunHooks {
 }
 
 /** A new family joins here, and says in bot-tools.ts by which tool a bot does each of its operations. */
-export type FamilyName = "groups" | "arrange" | "resources" | "choices" | "connections" | "agent-links" | "channels" | "messenger-groups" | "event-channels" | "triggers";
+export type FamilyName = "groups" | "arrange" | "resources" | "choices" | "connections" | "agent-links" | "channels" | "messenger-groups" | "event-channels" | "triggers" | "audience";
 /** `notice`: what is left for the person to do, in their language, found only once it was done. */
 type RunEnd = void | { notice: string };
 
@@ -212,16 +212,18 @@ export function createStudioOperations({ families, changes, version, personId, n
     return !mine(viewer, change) && refusal instanceof StudioRefusal && (refusal.status === 403 || refusal.status === 404) ? missing() : refusal;
   };
   /** The change with what undoing it would do. Whether they may comes before how it stands, which is told only to who may. */
-  async function looked(viewer: StudioViewer, id: string) {
+  async function looked(viewer: StudioViewer, id: string, via: OperationPath) {
     const change = changes.find(id);
     if (!change) throw missing();
     const family = change.undo && familyOf(change.undo[0]!.op);
     if (mine(viewer, change)) undoableNow(viewer, id);
     if (!change.undo || !family) throw missing();
+    // Security invariant: a bot takes back only by what it may do itself.
+    if (via === "bot" && change.undo.some(({ op }) => !family.operations[op]?.paths.includes(via))) throw new StudioRefusal(403, "wrong-path", "server.org.failed.denied");
     let outcome: FamilyOutcome | undefined, failed: unknown;
     try {
       fresh(viewer, change, family);
-      outcome = await family.rehearse(viewer, change.undo, "screen");
+      outcome = await family.rehearse(viewer, change.undo, via);
     } catch (error) {
       failed = veiled(viewer, change, error);
       if (failed instanceof StudioRefusal && failed.status === 404) throw failed;
@@ -274,19 +276,21 @@ export function createStudioOperations({ families, changes, version, personId, n
       return end ? { ...applied, notice: end.notice } : applied;
     }),
 
-    /** What undoing it would do, now and for this person. */
-    previewUndo: (viewer: StudioViewer, id: string): Promise<StudioPreview> => told(async () => {
-      const { undo, outcome } = await looked(viewer, id);
-      return previewOf(undo, outcome);
+    /** What undoing it would do, now and for this person. `owner`: the bot's, when it is not who asks. */
+    previewUndo: (viewer: StudioViewer, id: string, { via = "screen", readOutside, owner }: Partial<AskedBy> & { owner?: StudioViewer } = {}): Promise<StudioPreview> => told(async () => {
+      const { undo, outcome, family } = await looked(viewer, id, via);
+      if (owner) boundBy(owner, family, undo, via);
+      return previewOf(undo, outcome, { via, readOutside });
     }),
 
     /** While what it touched is as the change left it, for whoever may do what undoes it. `mark` is the yes to what
      * `previewUndo` showed; without one, only what asks no yes, and the author's own right after it. `notice` is what it could
      * not put back, to be shown in place of a plain "undone". */
-    undo: (viewer: StudioViewer, id: string, mark?: string): Promise<{ notice?: string }> => told(async () => {
+    undo: (viewer: StudioViewer, id: string, mark?: string, { via = "screen", readOutside, owner }: Partial<AskedBy> & { owner?: StudioViewer } = {}): Promise<{ notice?: string }> => told(async () => {
       // What it waits for is waited for here; what it finds is asked again below, where it is written. The run takes the very
       // operations that were looked at: a family finds by them what it waited for.
-      const { change, undo, family } = await looked(viewer, id);
+      const { change, undo, family } = await looked(viewer, id, via);
+      if (owner) boundBy(owner, family, undo, via);
       const who = present(viewer), by = personId(who.person);
       let notice = "", back: boolean;
       try {
@@ -297,12 +301,13 @@ export function createStudioOperations({ families, changes, version, personId, n
       undoableNow(who, id);
       await Promise.resolve(family.run(who, undo, {
         back,
-        expect(outcome) { if (!back || mark !== undefined) agreed(undo, outcome, mark); },
+        // By a bot, the yes is asked even of the author's own just made.
+        expect(outcome) { if (via === "bot" || !back || mark !== undefined) agreed(undo, outcome, mark, { via, readOutside }); },
         record({ notices = [] }) {
           if (!changes.undone(id, by)) throw undone();
           notice = notices.join("\n");
         },
-      }, "screen", by)).catch((error: unknown) => { throw veiled(who, change, error); });
+      }, via, by)).catch((error: unknown) => { throw veiled(who, change, error); });
       return notice ? { notice } : {};
     }),
   };

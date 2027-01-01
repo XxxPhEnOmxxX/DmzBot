@@ -2,14 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { parseNodeId, type StudioPreview } from "../../../shared/studio";
 import { t } from "@/lib/i18n";
 import { listenLiveFrames } from "@/lib/live-events";
-import { applyChange, operationOf, previewChange, undoChange, type ChannelOperation, type ItemOperation, type StudioOperation, type WorkOperation } from "@/lib/studio/change-api";
+import { applyChange, operationOf, previewChange, undoChange, type ChannelOperation, type ConnectionOperation, type ItemOperation, type StudioOperation, type WorkOperation } from "@/lib/studio/change-api";
 import type { Drop } from "@/lib/studio/drag";
 import { withTerms, type LinkOperation, type LinkTerms } from "@/lib/studio/link-drag";
 import type { LocaleKey } from "@/locales";
 
 const REASONS: Readonly<Record<string, LocaleKey>> = {
   personal: "studio.why.personal", "manages-bot": "studio.why.managesBot", "manages-group": "studio.why.managesGroup", "bots.manage": "studio.why.everyBot", "apps-off": "studio.why.appsOff", "server.manage": "studio.why.server", "connectors.manage": "studio.why.connections",
-  "inside-itself": "studio.why.insideItself", "tool-to-bot": "studio.why.toolToBot", "has-tool": "studio.why.hasTool",
+  "inside-itself": "studio.why.insideItself", "has-tool": "studio.why.hasTool",
 };
 /** Why something may not be done, from the code that came with it. */
 export const reasonText = (code: string | undefined): string => t(code !== undefined && Object.hasOwn(REASONS, code) ? REASONS[code]! : "studio.why.other");
@@ -27,7 +27,7 @@ export interface Asking {
   /** Whether it is a tool that is given to the unit, or to the whole company. */
   release?: true;
   /** Of a link being asked for: where it goes, and the terms it is asked with. */
-  link?: { to: string; operation: LinkOperation };
+  link?: { to: string; operation: LinkOperation; mayAsk?: true };
   /** Of a unit being put together: what to say once it is activated. */
   activated?: string;
   /** Null while it is being asked for. */
@@ -125,11 +125,11 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
   }, [ask, close]);
 
   /** A line pulled to where it may land: shown first, like a move. */
-  const link = useCallback((node: string, to: string, operation: LinkOperation) => {
+  const link = useCallback((node: string, to: string, operation: LinkOperation, mayAsk?: true) => {
     if (busy.current) return;
     close();
     setNotice(null);
-    ask(operation, { node, unit: null, link: { to, operation } });
+    ask(operation, { node, unit: null, link: { to, operation, mayAsk } });
   }, [ask, close]);
 
   /** Other terms are another question: what was shown no longer stands. */
@@ -156,11 +156,13 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
 
   /** The switch of an item, or what is changed on a channel. Leaving it out holds at once, unless the server asks for a yes; taking it back is shown first.
    * `text` says that it was left out. */
-  const change = useCallback((operation: ItemOperation | ChannelOperation | WorkOperation, { node, text }: { node: string; text: string }) => {
+  const change = useCallback((operation: ItemOperation | ChannelOperation | WorkOperation | ConnectionOperation | Extract<StudioOperation, { op: "release_resource" }>, { node, text }: { node: string; text: string }) => {
     if (busy.current) return;
     close();
     setNotice(null);
-    if ("blocked" in operation && !operation.blocked) { ask(operation, { node, unit: null, gives: true }); return; }
+    // What gives is shown first: a switch turned back on, and what connects or releases.
+    // A contact already there changes nothing and asks no yes, so it is looked at first too; `text` says it was registered.
+    if (("blocked" in operation && !operation.blocked) || operation.op === "connect_bot" || operation.op === "release_resource" || operation.op === "add_contact") { ask(operation, { node, unit: null, gives: true, ...(operation.op === "add_contact" && { activated: text }) }); return; }
     const mine = question.current = { operation, release: latest.current.hold() };
     void once(async () => {
       const answer = await applyChange(operation);

@@ -42,7 +42,8 @@ function edited(sent: Record<string, string>, change: (agent: Any) => void): Rec
 beforeAll(async () => { server = await startIdentityServer(); owner = server.ownerCookie(); }, 120_000);
 afterAll(async () => { await server?.stop(); await removeTempDir(folder); });
 
-const CLOSED = { composio: false, connectorTools: {}, mcpServers: [], computer: "off", browser: false };
+// Nothing is connected to it either, so it has no browser and no computer (server/connections.ts).
+const CLOSED = { composio: false, connectorTools: {}, mcpServers: [] };
 const LIMITS = { approvalMode: "ask", toolScope: { deny: ["native:Bash"] }, toolsOff: ["web"], outbound: { policy: "ask" }, helperModel: false,
   memoryEnabled: false, memoryUpkeep: false, memoryLearnAboutMe: false, voiceNotes: false, xResearch: false, browserProfile: "guest" };
 
@@ -53,6 +54,7 @@ it("brings the limits of the bot it was made of, and closes what does not travel
   expect(JSON.stringify(sent), "where the bot may go names the company's own places").not.toContain("interno.empresa.com");
   const made = await added(sent);
   expect(made.bot).toMatchObject({ ...LIMITS, ...CLOSED, networkAllow: ["none.invalid"] });
+  expect(made.bot).not.toHaveProperty("connections");
   expect(made.answer.networkClosed).toEqual([made.bot.name]);
 });
 

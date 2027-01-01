@@ -14,6 +14,7 @@ import { createMessengers } from "./identity/messengers.ts";
 import { readSeal } from "./messengers/seal.ts";
 import { sealSender } from "./messengers/sender.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 type Dump = { askSocket: string; prompt: unknown; systemPrompt?: string; mcpConfig: { mcpServers: { agents: { env: { DMZ_COMMS_TOKEN: string } } } } };
 const WAIT = { timeout: 90_000, interval: 150 };
@@ -92,7 +93,7 @@ describe("someone outside who writes to a bot", () => {
     owner = server.ownerCookie();
     boss = server.cookieFor(["connectors.manage", "bots.trust", "bots.manage"]);
     [op, ana] = [server.cookieFor([]), server.cookieFor(["bots.create", "connections.own"])];
-    for (const name of ["sales", "stock"] as const) bots[name] = (await ok(owner, "POST", "/api/bots", { name, visibility: "everyone" })).bot.id;
+    for (const name of ["sales", "stock"] as const) bots[name] = (await ok(owner, "POST", "/api/bots", withOnly({ name, visibility: "everyone" }, "automations", "data", "setup", "skill-authoring", "files"))).bot.id;
     const people = (await ok(owner, "GET", "/api/team/people")).people as { key: string; email: string }[], { email } = (await ok(op, "GET", "/api/identity/me")).person;
     for (const bot of Object.values(bots)) await ok(owner, "PUT", `/api/bots/${bot}/operators`, { operators: [`person:${people.find((one) => one.email === email)!.key}`] });
     own = ((await ok(ana, "GET", "/api/bots")).bots as Array<{ id: string; defaultBot?: object }>).find((one) => one.defaultBot)!.id;
@@ -124,6 +125,16 @@ describe("someone outside who writes to a bot", () => {
     // Not even who opened the channel to them, without operating the bot.
     for (const cookie of [boss, ana]) for (const path of [`/api/bots/${bots.sales}/lines/${line}`, `/api/threads/${thread}/messages`]) expect((await server.answer("GET", path, cookie)).status, path).toBe(404);
     expect(server.output()).not.toMatch(/LIA-SECRET|Name of lia/);
+  }, 240_000);
+
+  it("writes to the server's log nothing of what they typed", async () => {
+    writes("noa", "CONTACTWORD-7783 kiwi price?");
+    await vi.waitFor(() => { expect(out("noa"), server.output().slice(-2_000)).toEqual(["Kiwis are two."]); }, WAIT);
+    expect(server.output()).not.toContain("CONTACTWORD-7783");
+    // Their words travel inside an envelope, which the start of a line would carry: the line holds no text at all.
+    const turns = server.output().split("\n").filter((line) => line.startsWith("[dmz-turn] bot="));
+    expect(turns.length).toBeGreaterThan(0);
+    for (const line of turns) expect(line).toMatch(/^\[dmz-turn\] bot=\S+ thread=\S+ chars=\d+( \(spoken\))? images=\d+ depth=\d+ card=(true|false)$/);
   }, 240_000);
 
   it("goes on in the one conversation, each reading only their own thread", async () => {
@@ -217,9 +228,9 @@ describe("someone outside who writes to a bot", () => {
     expect(JSON.stringify(dump().prompt)).toContain("Earlier sessions of this line of work");
   }, 240_000);
 
-  it("is refused by someone's own channel, and no turn begins", async () => {
+  it("leaves a message on someone's own channel, and no turn begins", async () => {
     writes("lia", "hello?", "anas");
-    await vi.waitFor(() => { expect(out("lia", "anas")).toEqual([expect.stringMatching(/Nobody answers/)]); }, WAIT);
+    await vi.waitFor(() => { expect(out("lia", "anas")).toEqual([expect.stringMatching(/your message has been noted/)]); }, WAIT);
     await quiet();
     expect((await ok(ana, "GET", "/api/bots")).bots.find(({ id }: { id: string }) => id === own).tasks.some(({ openedBy }: { openedBy?: { kind?: string } }) => openedBy?.kind === "contact")).toBe(false);
   }, 120_000);
@@ -253,4 +264,98 @@ describe("someone outside who writes to a bot", () => {
     expect((await messagesOf(line)).length).toBe(before);
     expect((await server.answer("GET", `/api/bots/${bots.sales}/lines/${line}`, ana)).status, "the old line is still the operators'").toBe(404);
   }, 240_000);
+});
+
+// A turn of theirs sets nothing that would wake the bot later in their conversation, where its words would go out with no
+// rule of who writes first. The single line off, where no demand is what a bot comes back for.
+describe("a turn of someone outside, with the single line off", () => {
+  let folder: string, server: IdentityServer, channel = "";
+  const at = (name: string) => join(folder, name);
+  const out = (): string[] => (existsSync(at("out.jsonl")) ? readFileSync(at("out.jsonl"), "utf8").trim().split("\n").filter(Boolean) : [])
+    .map((line) => (JSON.parse(line) as { text: string }).text);
+
+  beforeAll(async () => {
+    folder = mkdtempSync(join(tmpdir(), "dmz-messenger-wakes-"));
+    writeFileSync(at("replies.json"), JSON.stringify({ "hold-": "Held." }));
+    writeFileSync(at("calls.json"), JSON.stringify({ "hold-": [{ name: "Bash", input: { command: "sleep" }, hold: true }] }));
+    server = await startIdentityServer({
+      NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder,
+      FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"), FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"),
+    });
+    const answer = await server.answer("POST", "/api/bots", server.ownerCookie(), {}, withOnly({ name: "sales", visibility: "everyone" }, "automations")) as unknown as { body: { bot: { id: string } } };
+    const bot = answer.body.bot.id;
+    server.cookieFor(["connectors.manage", "bots.trust", "bots.manage"]);
+    await server.restart(() => server.database((db) => {
+      const by = String(db.prepare("SELECT id FROM people WHERE email = 'person1@example.test'").get()!.id);
+      const messengers = createMessengers(db, createOrg(db).read);
+      messengers.judgeWith({ bot: (id) => ({ name: id, owner: null, own: false }), ownBotOf: () => null, gaps: () => ({}) });
+      const { id, revision } = messengers.add(by, { kind: "simulated", name: "office", place: { at: "company" }, default: { bot } }), link = messengers.linksOf(id)[0]!.id;
+      messengers.changeLink(by, id, revision, link, { strangers: true, mandate: { classes: ["write"], native: "refused", outside: "wait" } });
+      channel = messengers.change(by, id, revision + 1, { on: true }).id;
+    }));
+  }, 240_000);
+  afterAll(async () => { await server?.stop(); rmSync(folder, { recursive: true, force: true }); });
+
+  it("has check_back and wait_until refused, and nothing but its answer goes out", async () => {
+    const words = "hold-and remind me";
+    appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: "lia", kind: "direct" }, from: { id: "lia", name: "Lia" }, text: words } })}\n`);
+    await vi.waitFor(() => { expect(readFileSync(server.dumpPath, "utf8"), server.output().slice(-1_500)).toContain(words); }, WAIT);
+    const token = (JSON.parse(readFileSync(server.dumpPath, "utf8")) as Dump).mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN;
+    const asTurn = async (path: string, body: object) => {
+      const answer = await fetch(`http://127.0.0.1:${server.port()}/api/internal/${path}`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+      return { status: answer.status, body: await answer.json() as unknown };
+    };
+    try {
+      expect.soft(await asTurn("check-backs", { when: "in 10 minutes", note: "write to Lia" })).toMatchObject({ status: 403, body: { error: expect.stringContaining("A check-back needs the person's own request") as string } });
+      expect.soft(await asTurn("waits", { label: "the file", kind: "file_exists", path: at("never.txt") })).toMatchObject({ status: 403, body: { error: expect.stringContaining("A wait needs the person's own request") as string } });
+    } finally { writeFileSync(at("release"), ""); }
+    await vi.waitFor(() => { expect(out()).toEqual(["Held."]); }, WAIT);
+  }, 240_000);
+});
+
+// What one message of theirs gets a bot to send back: the notice and one result, however many times the bot hands the
+// work on again.
+const REPASS_WAIT = { timeout: 120_000, interval: 200 };
+describe.each([false, true])("a bot that hands work on again and again, single line %s", (singleLine) => {
+  it("sends the contact the notice and one result for each message of theirs", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "dmz-messenger-repass-")), at = (name: string) => join(folder, name);
+    writeFileSync(at("plan.json"), "{}");
+    const server = await startIdentityServer({ NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder, FAKE_CLAUDE_ROOM_PLAN: at("plan.json") }, { features: { singleLine } });
+    try {
+      const ids: Record<"sales" | "scale", string> = { sales: "", scale: "" };
+      for (const name of ["sales", "scale"] as const) ids[name] = ((await server.answer("POST", "/api/bots", server.ownerCookie(), {}, withOnly({ name, visibility: "everyone" }, "teamwork"))) as unknown as { body: { bot: { id: string } } }).body.bot.id;
+      server.cookieFor(["connectors.manage", "bots.trust", "bots.manage"]);
+      const hand = (message: string, again = true) => [{ arguments: { bot_ids: [ids.scale], message, ...(again ? { rework: true } : {}) } }];
+      writeFileSync(at("plan.json"), JSON.stringify({
+        [ids.scale]: { script: [{ key: "b", match: [], repeat: true, reply: "found it" }] },
+        [ids.sales]: { script: [
+          { key: "first", match: ["how heavy"], steps: hand("WEIGH", false), reply: "Round 0." },
+          ...[1, 2, 3, 4, 5].map((n) => ({ key: `r${n}`, match: ["found it"], steps: hand(`WEIGH ${n}`), reply: `Round ${n}.` })),
+          { key: "end", match: ["found it"], reply: "Done." },
+          { key: "next", match: ["and the colour"], reply: "Red." },
+        ] },
+      }));
+      let channel = "";
+      await server.restart(() => server.database((db) => {
+        const by = String(db.prepare("SELECT id FROM people WHERE email = 'person1@example.test'").get()!.id);
+        const messengers = createMessengers(db, createOrg(db).read);
+        messengers.judgeWith({ bot: (id) => ({ name: id, owner: null, own: false }), ownBotOf: () => null, gaps: () => ({}) });
+        const { id, revision } = messengers.add(by, { kind: "simulated", name: "office", place: { at: "company" }, default: { bot: ids.sales } }), link = messengers.linksOf(id)[0]!.id;
+        messengers.changeLink(by, id, revision, link, { strangers: true, mandate: { classes: ["write"], native: "refused", outside: "wait" } });
+        channel = messengers.change(by, id, revision + 1, { on: true }).id;
+      }));
+      const out = () => (existsSync(at("out.jsonl")) ? readFileSync(at("out.jsonl"), "utf8").trim().split("\n").filter(Boolean) : []).map((line) => (JSON.parse(line) as { text: string }).text);
+      const writes = (text: string) => appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: "lia", kind: "direct" }, from: { id: "lia", name: "Lia" }, text } })}\n`);
+      const ran = (key: string) => existsSync(at("plan.json.evidence.jsonl")) && readFileSync(at("plan.json.evidence.jsonl"), "utf8").includes(`"planKey":"${key}"`);
+      writes("how heavy is it?");
+      await vi.waitFor(() => { expect(ran("end"), server.output().slice(-2_000)).toBe(true); }, REPASS_WAIT);
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+      expect(out()).toEqual(["Round 0.", "Round 1."]);
+      writes("and the colour?");
+      await vi.waitFor(() => { expect(out(), server.output().slice(-2_000)).toEqual(["Round 0.", "Round 1.", "Red."]); }, REPASS_WAIT);
+    } finally {
+      await server.stop();
+      rmSync(folder, { recursive: true, force: true });
+    }
+  }, 300_000);
 });

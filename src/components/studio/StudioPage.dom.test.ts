@@ -160,13 +160,66 @@ describe("a bot", () => {
 });
 
 describe("a channel", () => {
-  it("opens in its own place with one click, and no conversation with it", async () => {
+  it.each(["channel", "event-channel"])("of kind %s opens in its own place with one click, and no conversation with it", async (kind) => {
     setAdvancedMode(true);
-    await open({ view: { ...view, nodes: [...view.nodes, node("channel:tg", "Portaria", { state: "on" })], places: [...view.places, { node: "channel:tg", parent: "company" }] } });
-    flushSync(() => [...item("channel:tg")!.querySelectorAll("button")].find((found) => found.textContent?.includes("Portaria"))!.click());
+    await open({ view: { ...view, nodes: [...view.nodes, node(`${kind}:tg`, "Portaria", { state: "on" })], places: [...view.places, { node: `${kind}:tg`, parent: "company" }] } });
+    flushSync(() => [...item(`${kind}:tg`)!.querySelectorAll("button")].find((found) => found.textContent?.includes("Portaria"))!.click());
     await settle();
-    expect(container.querySelector("[data-inside]")?.getAttribute("data-inside")).toBe("channel channel:tg");
+    expect(container.querySelector("[data-inside]")?.getAttribute("data-inside")).toBe(`channel ${kind}:tg`);
     expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "select" }));
+  });
+});
+
+describe("a person", () => {
+  const lia: StudioView = { ...view, nodes: [...view.nodes, node("person:lia", "Lia Moura")], places: [...view.places, { node: "person:lia", parent: "company" }] };
+  const inside = () => container.querySelector("[data-inside]")?.getAttribute("data-inside");
+
+  it("opens in their own place with one click and with Enter, and no conversation with it", async () => {
+    await open({ view: lia });
+    flushSync(() => [...item("person:lia")!.querySelectorAll("button")].find((found) => found.textContent?.includes("Lia Moura"))!.click());
+    await settle();
+    expect(inside()).toBe("person person:lia");
+    flushSync(() => root.unmount());
+    root = createRoot(container);
+    await open({ view: lia });
+    flushSync(() => item("person:lia")!.focus());
+    flushSync(() => item("person:lia")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+    await settle();
+    expect(inside()).toBe("person person:lia");
+    expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "select" }));
+  });
+
+  it("opens from the list: on the map of a wide screen, and as a page on a phone", async () => {
+    const phone = (is: boolean) => vi.stubGlobal("matchMedia", (query: string) => ({ matches: is && query === PHONE_LAYOUT, addEventListener() {}, removeEventListener() {} }));
+    const row = () => [...container.querySelectorAll<HTMLElement>("[data-studio-row]")].find(({ dataset }) => dataset.key?.endsWith("/person:lia"));
+    for (const narrow of [false, true]) {
+      phone(narrow);
+      sessionStorage.clear();
+      flushSync(() => root.unmount());
+      root = createRoot(container);
+      await open({ view: lia });
+      if (!narrow) { flushSync(() => container.querySelector<HTMLElement>("[data-studio-swap]")!.click()); await settle(); }
+      flushSync(() => row()!.click());
+      await settle();
+      expect(inside()).toBe("person person:lia");
+      expect(Boolean(container.querySelector("[data-bot-page]"))).toBe(narrow);
+      expect(Boolean(row())).toBe(narrow);
+    }
+  });
+
+  it("is brought close when chosen in the list while the map was left far out", async () => {
+    await open({ view: lia });
+    const swap = async () => { flushSync(() => container.querySelector<HTMLElement>("[data-studio-swap]")!.click()); await settle(); };
+    flushSync(() => item("unit:pay")!.focus());
+    for (let step = 0; step < 12; step += 1) flushSync(() => item("unit:pay")!.dispatchEvent(new KeyboardEvent("keydown", { key: "-", bubbles: true, cancelable: true })));
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(item("person:lia")).toBeUndefined();
+    await swap();
+    flushSync(() => [...container.querySelectorAll<HTMLElement>("[data-studio-row]")].find(({ dataset }) => dataset.key?.endsWith("/person:lia"))!.click());
+    await settle();
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await settle();
+    expect(inside()).toBe("person person:lia");
   });
 });
 
@@ -417,28 +470,28 @@ describe("the list", () => {
     expect(row("bot:led")).toBeDefined();
   });
 
-  it("goes to the map for a channel chosen on a wide screen, where its node opens", async () => {
+  it.each(["channel", "event-channel"])("goes to the map for a %s chosen on a wide screen, where its node opens", async (kind) => {
     setAdvancedMode(true);
     phone(false);
-    await open({ view: { ...view, nodes: [...view.nodes, node("channel:tg", "Portaria", { state: "on" })], places: [...view.places, { node: "channel:tg", parent: "company" }] } });
+    await open({ view: { ...view, nodes: [...view.nodes, node(`${kind}:tg`, "Portaria", { state: "on" })], places: [...view.places, { node: `${kind}:tg`, parent: "company" }] } });
     await swap();
-    flushSync(() => row("channel:tg")!.click());
+    flushSync(() => row(`${kind}:tg`)!.click());
     await settle();
-    expect(row("channel:tg")).toBeUndefined();
-    expect(container.querySelector("[data-inside]")?.getAttribute("data-inside")).toBe("channel channel:tg");
+    expect(row(`${kind}:tg`)).toBeUndefined();
+    expect(container.querySelector("[data-inside]")?.getAttribute("data-inside")).toBe(`channel ${kind}:tg`);
     setAdvancedMode(false);
   });
 
-  it("turns a channel chosen in a phone's list into a page of its own", async () => {
+  it.each(["channel", "event-channel"])("turns a %s chosen in a phone's list into a page of its own", async (kind) => {
     setAdvancedMode(true);
     phone(true);
-    await open({ view: { ...view, nodes: [...view.nodes, node("channel:tg", "Portaria", { state: "on" })], places: [...view.places, { node: "channel:tg", parent: "company" }] } });
-    flushSync(() => row("channel:tg")!.click());
+    await open({ view: { ...view, nodes: [...view.nodes, node(`${kind}:tg`, "Portaria", { state: "on" })], places: [...view.places, { node: `${kind}:tg`, parent: "company" }] } });
+    flushSync(() => row(`${kind}:tg`)!.click());
     await settle();
     const page = find("[data-bot-page]")!;
-    expect(page.getAttribute("data-bot-page")).toBe("channel:tg");
-    expect(page.querySelector("[data-inside]")?.getAttribute("data-inside")).toBe("channel channel:tg");
-    expect(row("channel:tg"), "the list stays under the page").toBeDefined();
+    expect(page.getAttribute("data-bot-page")).toBe(`${kind}:tg`);
+    expect(page.querySelector("[data-inside]")?.getAttribute("data-inside")).toBe(`channel ${kind}:tg`);
+    expect(row(`${kind}:tg`), "the list stays under the page").toBeDefined();
     setAdvancedMode(false);
   });
 

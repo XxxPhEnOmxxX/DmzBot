@@ -160,7 +160,12 @@ function stands(change: Fields, bot: Bot, number: string): Read | null {
   const conversation = placeOf(change.chat, bot), was = inside(change.old_chat_member), is = fields(change.new_chat_member);
   if (conversation === "channel") return NOTHING;
   if (!conversation) return null;
-  if (conversation.kind !== "group" || (!was && !inside(is))) return NOTHING;
+  // Alone with someone, only their blocking the bot says anything: letting it again is heard when they write.
+  if (conversation.kind === "direct") {
+    const from = senderOf(change.from);
+    return is.status === "kicked" && from ? { is: "news", message: { is: "blocked", id: `b${number}`, at: timeOf(change.date), conversation, from } } : NOTHING;
+  }
+  if (!was && !inside(is)) return NOTHING;
   // That it is out must not be lost for not saying who did it.
   const envelope = { at: timeOf(change.date), conversation, from: senderOf(change.from) ?? { id: String(bot.id) } };
   if (!inside(is)) return { is: "news", message: { is: "left", id: `l${number}`, ...envelope } };
