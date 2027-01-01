@@ -455,3 +455,9 @@ Retiradas (uma vez, juntas, cada uma num teste diferente): sem o corte na rota, 
 ## Acompanha e Atua ligados (2027-01-01)
 
 - Decisão do usuário, à pergunta de ligar os dois modos: “Todas recomendações”. Entra `WHOLE_READS = true`, só com o canal simulado no registro de conexões do produto. `features.singleLine` não foi perguntada e segue desligada. Substitui o “desligado” das entradas anteriores. A prova 96.3 é a mesma: 10 de 10 com o Claude real, mas no passo 8 o modelo recusou sem tentar, e a versão commitada do roteiro não foi repetida com o real.
+
+## Acompanha → Atua reapresenta (2027-01-01)
+
+- Decisão do Chefe, pela delegação de 31/12: é subir de modo. O bot sai do ler até o serviço aceitar a apresentação de Atua; Atua → Acompanha segue na hora.
+- A linha de saída diz o modo do texto (`presentation` ou `presentation-acts`): texto de outro modo não sai, o aceite dele não libera e a falha dele não avisa. Sem mudança de esquema.
+- Limite: Acompanha → Atua → Acompanha antes do aceite se apresenta de novo no Acompanha antes de ler.

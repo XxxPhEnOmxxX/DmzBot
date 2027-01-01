@@ -229,7 +229,8 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
         const next = { mode, bots, tools, batch }, changed = (["mode", "bots", "tools", "batch"] as const).filter((key) => !same(next[key], was[key]));
         if (!changed.length) return was;
         record(by, "agents.messenger-group-changed", at, { group: id, changed: changed.join(", "), mode, bots: bots.length, connections: tools.length });
-        const told = was.mode !== "called" && mode !== "called";
+        // Security: from following to acting is a step up too: the group is told that it now speaks on its own first.
+        const told = was.mode !== "called" && mode !== "called" && !(was.mode === "follows" && mode === "acts");
         return { ...was, ...next, readsSince: mode === was.mode || told ? was.readsSince : mode === "called" ? was.readsSince ?? now() : null };
       });
     },
