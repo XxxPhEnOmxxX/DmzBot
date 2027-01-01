@@ -395,6 +395,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     store, send: deps.send, queued: (botId, threadId, sendId) => Boolean(deps.queued(botId, threadId, sendId)), answeredLine: trace.lineOf,
     person(key) { const found = people.byKey(key); return found?.state === "active" ? { name: found.name, email: found.email } : null; },
     conversation(key, botId) { const bot = store.bot(botId); return bot ? deps.conversation(key, bot) : null; },
+    quotable: (item, quoted) => matter.quotable(item, quoted),
     inheritRead: (threadId, sources) => { for (const source of sources) deps.markRead(threadId, source); },
     readOutside: (threadId) => deps.markRead(threadId, { kind: "messenger" }),
     nameOf, result: (by, bot, text, failed) => contacts.result(nameOf(by) ?? "", deps.tells(by, bot) ? text : null, failed),
@@ -521,7 +522,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   });
   const reply = createMessengerReply({
     // What came of a call in a group is told there by a turn that no message began.
-    store, conversationOf: (key) => callers.answeredIn(key, trace.conversationOf(key)), quotesOf: (key) => callers.of(key)?.quotes, answeredInGroup: (conversation, text) => groups.answered(conversation, text), personId: idOf, contact: contacts.has, alreadyOut: trace.alreadyOut, saidSince: trace.saidSince, enqueue: outbox.enqueue, say: notices.work, ownerOf: (conversation) => (trace.isGroup(conversation) ? undefined : owners.ownerOf(conversation)),
+    store, conversationOf: (key) => callers.answeredIn(key, trace.conversationOf(key)), quotesOf: (key) => callers.of(key)?.quotes, answeredInGroup: (conversation, text) => groups.answered(conversation, text), personId: idOf, contact: contacts.has, alreadyOut: trace.alreadyOut, saidSince: trace.saidSince, enqueue: (item) => { if (item.from) matter.sent(item.from.thread, item.bot!, item.from.message); return outbox.enqueue(item); }, say: notices.work, ownerOf: (conversation) => (trace.isGroup(conversation) ? undefined : owners.ownerOf(conversation)),
     instead: (threadId, bot) => (contacts.has(threadId) ? matter.instead(threadId, bot) : undefined),
     own: createOwnStart({ demands: deps.own, live: (threadId) => deps.wokenFor(threadId) !== null, start: starts.start }),
     undone: deps.undone, finished(conversation, key, bot, text, failed) { if (owners.finished(conversation, key, bot, text, failed)) intake.wake(conversation); },
