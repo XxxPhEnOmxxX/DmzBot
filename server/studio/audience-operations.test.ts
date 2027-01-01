@@ -18,7 +18,7 @@ const NAMES: Record<string, string> = { [ANA]: "Ana", [BIA]: "Bia", [CAIO]: "Cai
 type Bot = { id: string; name: string; access: BotAccess; defaultBot?: { person?: string } };
 
 let identity: ReturnType<typeof temporaryIdentity>, bossId: string, bots: Bot[], unseen: Set<string>;
-let emails: Record<string, string>, grouped: Set<string>, managers: Set<string>, written: number;
+let emails: Record<string, string>, grouped: Set<string>, responsibles: Set<string>, managers: Set<string>, written: number;
 
 beforeEach(async () => {
   identity = temporaryIdentity();
@@ -26,6 +26,7 @@ beforeEach(async () => {
   unseen = new Set();
   emails = { [ANA]: "ana@acme.com" };
   grouped = new Set();
+  responsibles = new Set();
   managers = new Set();
   written = 0;
   bots = [
@@ -46,7 +47,7 @@ const studio = () => createStudioOperations({
   families: [audienceFamily({
     bot: (id) => (bots.find((one) => one.id === id) ?? null) as never, personName: (key) => NAMES[key] ?? null, isActive: () => true,
     email: (key) => emails[key], manages: (key) => managers.has(key),
-    group: (_bot, key) => (grouped.has(key) ? { level: "chat", name: "Sales" } : null),
+    group: (_bot, key) => (responsibles.has(key) ? { level: "edit", name: "Sales", responds: true } : grouped.has(key) ? { level: "chat", name: "Sales" } : null),
     write: (_viewer, id, access) => { written += 1; bots.find((one) => one.id === id)!.access = access; },
   })],
   asNow: (who) => who, changes: createChanges(identity.db), version: () => 1, personId: () => bossId,
@@ -73,7 +74,7 @@ describe("who uses a bot, asked to a bot", () => {
 
   it("refuses the whole call when anyone would end with more than they had", async () => {
     for (const more of [["dan", "view"], [CAIO, "edit"]] as [string, string][]) {
-      expect(await refused(studio().apply(keeper(), audience("b-fig", [ANA, "none"], more), undefined, { via: "bot" }))).toMatchObject({ status: 403 });
+      expect(await refused(studio().apply(keeper(), audience("b-fig", [ANA, "none"], more), undefined, { via: "bot" }))).toMatchObject({ status: 409 });
     }
     expect(accessOf("b-fig")).toEqual({ everyone: "none", people: { [ANA]: "chat", [BIA]: "edit", [CAIO]: "chat" } });
   });
@@ -87,7 +88,7 @@ describe("who uses a bot, asked to a bot", () => {
 
   it("is given back by a person on the screen, and not by a bot", async () => {
     const operations = studio(), { change } = await operations.apply(keeper(), audience("b-fig", [ANA, "none"]), undefined, { via: "bot" });
-    expect(await refused(operations.undo(keeper(), change!, undefined, { via: "bot" }))).toMatchObject({ status: 403 });
+    expect(await refused(operations.undo(keeper(), change!, undefined, { via: "bot" }))).toMatchObject({ status: 409 });
     const preview = await operations.previewUndo(keeper(), change!);
     await operations.undo(keeper(), change!, preview.mark);
     expect(accessOf("b-fig").people[ANA]).toBe("chat");
@@ -123,15 +124,36 @@ describe("what is left after taking from someone", () => {
     set("b-fig", { everyone: "none", people: { [ANA]: "chat" } });
     grouped.add(ANA);
     expect((await wordsOf(taking("b-fig", [ANA, "none"]))).words).toBe(kept("it comes from the group Sales"));
-    grouped.clear();
+    expect(written).toBe(0);
+  });
+
+  const configures = (because: string) => `Ana would still be able to configure Fig: ${because}. To take away only the conversation, change that on the bot's page in the Studio. Nothing was changed.`;
+
+  it("says they would still configure it where only a role over the bot is left", async () => {
+    set("b-fig", { everyone: "none", people: { [ANA]: "chat" } });
     managers.add(ANA);
+    expect((await wordsOf(taking("b-fig", [ANA, "none"]))).words).toBe(configures("Ana manages the bots"));
+    managers.clear();
+    responsibles.add(ANA);
+    expect((await wordsOf(taking("b-fig", [ANA, "none"]))).words).toBe(configures("Ana is responsible for the group Sales"));
+    expect(written).toBe(0);
+  });
+
+  it("keeps saying they would have access where something else still lets them talk to it", async () => {
+    managers.add(ANA);
+    for (const access of [{ everyone: "chat", people: {} }, { everyone: "none", people: { "@acme.com": "chat", [ANA]: "chat" } }] as BotAccess[]) {
+      set("b-fig", access);
+      expect((await wordsOf(taking("b-fig", [ANA, "none"]))).words).toBe(kept("Ana manages the bots"));
+    }
+    set("b-fig", { everyone: "none", people: { [ANA]: "chat" } });
+    grouped.add(ANA);
     expect((await wordsOf(taking("b-fig", [ANA, "none"]))).words).toBe(kept("Ana manages the bots"));
     expect(written).toBe(0);
   });
 
   it("refuses all when one of several would still have it", async () => {
     managers.add(BIA);
-    expect((await wordsOf(taking("b-fig", [ANA, "none"], [BIA, "none"]))).words).toContain("Bia would still have access");
+    expect((await wordsOf(taking("b-fig", [ANA, "none"], [BIA, "none"]))).words).toContain("Bia would still be able to configure");
     expect(written).toBe(0);
   });
 
