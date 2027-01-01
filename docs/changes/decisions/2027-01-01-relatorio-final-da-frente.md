@@ -172,7 +172,7 @@ Importar bot furando o padrão do administrador (89); ligar servidor de ferramen
 
 ### Mensageiros de ponta a ponta
 
-Segundo o Chefe: 219 verdes em `43c4da835b`, com os modos desligados; os de grupo e gatilho, 71 verdes em `e3f1e7daf0`, com os modos ligados. Nenhum deles com serviço real.
+219 verdes, 10 pulados e nenhum vermelho em `43c4da835b`, com os modos desligados (exec-rev2, `pesos-exec-rev2-43c4da835b.tsv`); os de grupo e gatilho, 71 verdes em `e3f1e7daf0`, com os modos ligados (exec-97e). Nenhum deles com serviço real.
 
 ### Limites apontados pela revisão (por leitura)
 
@@ -183,10 +183,6 @@ Segundo o Chefe: 219 verdes em `43c4da835b`, com os modos desligados; os de grup
 ### Navegador antes do gate
 
 Sobre `da7e535ead`, 46 de 48 arquivos verdes. Os 2 restantes (`saved-login` e `sign-in-code`) caem porque o Chrome roda como root nesta máquina, e caem igual na `main`. A causa está confirmada em um deles; no outro é a provável.
-
-### Em aberto, ainda sem conclusão
-
-`messenger-whatsapp-official.e2e`: dois casos de retomada depois de reinício. Depois disso o teste ganhou um conserto de corrida (`43c4da835b`: a chamada repetida passa a esperar o servidor antigo parar); não há registro aqui de que ele feche os dois casos.
 
 ### Testes que falhavam de vez em quando
 
@@ -199,6 +195,7 @@ Sobre `da7e535ead`, 46 de 48 arquivos verdes. Os 2 restantes (`saved-login` e `s
 | `bot-tools-ui.e2e` | instável na `main` e na 96; os consertos da 88, já na integração, deram 7/7 |
 | `demands-wake.e2e` (401 `session_unknown`) | só anotado como intermitente sob carga; **sem causa registrada** |
 | `update-runner`, `ci-scope` | prazo curto sob carga |
+| `messenger-whatsapp-official.e2e` (dois casos de retomada) | corrida do teste: a chamada repetida chegava antes de o servidor antigo parar de atender; consertado em `43c4da835b` (13/13 em 5 rodadas), nenhum arquivo se perde |
 
 Conhecidos que caem também na base: dois casos de caixa em árvores com `node_modules` por atalho, e `chat-direct-mcp` (`harnessMcp`).
 
@@ -219,6 +216,10 @@ Dois commits da 97, já enviados à origem e já presentes na integração, leva
 - **31/12, "Vamos fazer todas recomendações exceto aumentar a VM, que não tenho como fazer agora"**: sim à prova com Claude real; apagar o ramo velho da 94/95 (feito); trocar a sessão do Chefe; fechar o Chrome órfão (feito); corrigir o isolamento da caixa depois desta frente; o Chefe decide as perguntas antigas; VM fica como está.
 
 - **01/01, "Todas recomendações"**, a três perguntas do Chefe: ligar Acompanha e Atua, só com o canal simulado (`features.singleLine` não foi perguntada e segue desligada); deixar a coautoria nos dois commits da 97, que some ao condensar no pull request; trocar a sessão do Chefe antes do gate.
+
+O pull request único à `main` é condensado (squash), exceção só dele: [decisão](2027-01-01-pr-unico-da-frente.md). A branch `integracao/2026-12-30` fica no remoto.
+
+Estado no registro: a 88 vai como `entregue`; 91, 94, 95, 96, 98 e 99 ficam `em andamento`, com o código pronto e a prova real pendente (o Chefe não estendeu a elas a exceção dada à 97).
 
 ## Decisões tomadas por delegação
 
