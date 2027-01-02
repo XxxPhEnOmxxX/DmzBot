@@ -2,7 +2,7 @@
 
 **Situação:** aprovada pelo usuário em 2027-01-02.
 
-[Grilling](../../../../.superpowers/sdd/2027-01-02-01-studio-2/grilling.md) (Q6 a Q8, Q11, Q26 a Q29, Q34, Q35, Q48, Q54 a Q61, Q79 a Q81). Depende da 2027-01-02-02 (sem modos).
+[Grilling](../../../../.superpowers/sdd/2027-01-02-01-studio-2/grilling.md) (Q6 a Q8, Q11, Q26 a Q29, Q34, Q35, Q48, Q54 a Q61, Q79 a Q81, Q100, Q101). Depende da 2027-01-02-02 (sem modos).
 
 ## Só o usuário decide
 
@@ -65,9 +65,21 @@ Ordem: **manual** é a de `org_layout`, a mesma para todos; **por nome** e **o q
 
 Arrastar segue a Q11.
 
+### Formato dos nós
+
+Cada nó é uma **bola** ou um **quadrado de cantos arredondados** (raio de 28% do lado), com ícone ou iniciais dentro e o nome fora. Vale para todos, inclusive os seis nós e os itens.
+
+- Três grupos, cada um com o seu formato: empresa e setores; bots e pessoas; recursos (os seis nós e os itens). De fábrica: quadrado, bola e bola.
+- Lado em px: empresa 68, setor 58, bot e pessoa 56, nó de recurso 44, item 36.
+- Nome **embaixo** em `lr`, `mm`, Conexões e nos setores do `tb`; **ao lado** nas pilhas do `tb` e em `blocks`, que cabem mais.
+- A linha encosta na borda da forma, na altura do centro dela; as colunas se alinham pelo centro. “+”, contagem e marca de problema ficam na borda. O balão de atividade não cobre o nome de outro nó.
+- O formato nunca é o único sinal da espécie: o ícone e o rótulo acessível a dizem.
+
+Cada pessoa escolhe, no botão **Formato** do mapa, para todos os nós ou por grupo. Quem tem `org.manage` define o padrão da empresa, que vale, grupo a grupo, para quem não escolheu. “Usar o padrão da empresa” apaga a escolha própria. Trocar o formato não move nenhum nó.
+
 ### Preferências de cada pessoa
 
-Visão, layout, ordem, filtros, chaves e atividade ficam no servidor, no campo `studio` de `people/<pessoa>/preferences.json` (`server/person-preferences.ts`), para valer em qualquer aparelho sem tabela nova. Rotas `GET` e `PUT /api/me/studio`, permissão de conta, sempre só a própria pessoa; token de script é recusado. O bot pessoal lê e muda as mesmas preferências pelo registro de ajustes (`server/app-settings/registry-preferences.ts`), como a tela. Arquivo ilegível vale como padrão e recusa a gravação, como hoje. Ramos abertos, zoom e área continuam no navegador (`opened.ts`, `kept-area.ts`).
+Visão, layout, ordem, formato, filtros, chaves e atividade ficam no servidor, no campo `studio` de `people/<pessoa>/preferences.json` (`server/person-preferences.ts`), para valer em qualquer aparelho sem tabela nova. Rotas `GET` e `PUT /api/me/studio`, permissão de conta, sempre só a própria pessoa; token de script é recusado. O bot pessoal lê e muda as mesmas preferências pelo registro de ajustes (`server/app-settings/registry-preferences.ts`), como a tela. O padrão de formato da empresa é o ajuste `studio.nodeShapes`, no registro de ajustes, com `org.manage`, como `org.botReach`; `GET /api/me/studio` o devolve ao lado das preferências. Arquivo ilegível vale como padrão e recusa a gravação, como hoje. Ramos abertos, zoom e área continuam no navegador (`opened.ts`, `kept-area.ts`).
 
 ### Nós de conexão
 
@@ -83,7 +95,7 @@ Expandir tudo abre famílias e itens. Com mais de 50 bots abertos, a tela pede a
 
 Um tamanho por nó, em qualquer zoom. Saem os quatro níveis, o teto de 200 e a escolha “seguir o zoom”. Até 350 nós visíveis, DOM; acima, um canvas com a mesma geometria, marcas e ícones, sem biblioteca. Abaixo de 16% de zoom, pinta por lotes de cor. O nó em foco continua em DOM por cima do canvas, para teclado, menu e leitor de tela. Balões seguem no DOM; no canvas, só a marca de estado.
 
-Protótipo, Chrome sem placa de vídeo, mapa inteiro: 2.269 nós, 9,6 ms por quadro; 11.336 nós, 43 ms com os lotes; de perto, 3 ms. Nessa escala o mapa inteiro é ilegível. Por isso: abrir onde a pessoa estava (ou nos bots dela), expandir sem mover o nó em foco (`carried`) e manter minimapa, busca e “ver tudo”.
+Protótipo, Chrome sem placa de vídeo, mapa inteiro: 2.269 nós, 9,6 ms por quadro; 11.336 nós, 43 ms com os lotes; de perto, 3 ms. Com os nós em bola e quadrado: 7 ms e 31 ms. Nessa escala o mapa inteiro é ilegível. Por isso: abrir onde a pessoa estava (ou nos bots dela), expandir sem mover o nó em foco (`carried`) e manter minimapa, busca e “ver tudo”.
 
 A **lista** é a forma acessível: passa a ter famílias e itens, com a mesma visão, ordem, chaves e atividade, e abre o mesmo painel. Acima de 350 nós, o mapa oferece “Ver em lista” ao leitor de tela.
 
@@ -123,6 +135,7 @@ Nenhuma leitura ganha destinatário novo. O quadro de atividade tem testes negat
 | R1 Um painel | A1 clicar em cada espécie de nó abre o painel; a conversa volta com o rascunho |
 | R2 Visões e chaves | A2 cada visão mostra só o da tabela; os três filtros somam; membro não vê ligação alheia |
 | R3 Layouts e ordem | A3 os quatro sem sobreposição; `mm` mantém os lados; por nome não muda a ordem dos outros |
+| R9 Formato | A9 os dois formatos nos quatro layouts sem sobreposição, em DOM e canvas; a escolha da pessoa vence o padrão da empresa, grupo a grupo; sem `org.manage` o padrão não muda |
 | R4 Preferências por pessoa | A4 voltam em outro navegador; uma pessoa não lê nem grava as de outra |
 | R5 Nós de conexão | A5 seis nós só com conteúdo, com contagem; item do motor diz “vem com a IA”; herdado mais claro |
 | R6 Zoom e escala | A6 nada muda com o zoom; 2.269 nós abertos, todos alcançáveis; lista e teclado chegam a cada um |
@@ -132,6 +145,6 @@ Nenhuma leitura ganha destinatário novo. O quadro de atividade tem testes negat
 ## Emendas
 
 - `DESIGN.md` 10: a luz de atividade ao vivo é repetição permitida enquanto o fato dura; cada viagem em até 450 ms, como no protótipo; só o que está na tela; reduzir movimento troca por cor e texto.
-- `DESIGN.md` 2 (onde se configura) e 18: saem o nó que abre no lugar, a pessoa que abre no lugar, um aberto por bot e o nível de balão; entram painel único, visões, layouts, seis nós e atividade.
+- `DESIGN.md` 2 (onde se configura) e 18: saem o nó que abre no lugar, a pessoa que abre no lugar, um aberto por bot e o nível de balão; entram painel único, visões, layouts, formato dos nós, seis nós e atividade.
 - Charters: Interface e desktop (Studio, ficha, nós); Servidor e conversas (`/api/me/studio`, `inherited`, `studio-act`).
 - ADRs: nenhuma.

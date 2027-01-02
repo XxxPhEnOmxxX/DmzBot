@@ -1,6 +1,8 @@
 # 2027-01-02 — Roadmap de execução
 
-**Situação: proposta, espera a aprovação do usuário.** Aprovado, substitui as fases 3 a 6 do [roadmap de 2027-01-02](2027-01-02-roadmap-studio-2.md); as fases 1 e 2 estão fechadas. A execução está parada por ordem dele: “Não quero execuçõe agora”.
+**Situação: aprovado pelo usuário em 2027-01-02.** Substitui as fases 3 a 6 do [roadmap de 2027-01-02](2027-01-02-roadmap-studio-2.md); as fases 1 e 2 estão fechadas. A execução está parada por ordem dele, “Não quero execuçõe agora”, e só começa quando ele mandar.
+
+**Citação** (2027-01-02): “Todas recomendações más antes eu quero ver uma coisa sobre o design dos nós e conexões no studio eu quero que seja no formato bola ou quadrado com cantos arredondados e isso deve ser configurável”.
 
 Decisões: [consolidadas](2027-01-02-decisoes-do-studio-2.md).
 
@@ -32,7 +34,7 @@ Mudou em relação ao anterior: a fase 4 virou duas (montar e pessoas) e a 6 vir
 
 | Item | Trava | Quem resolve |
 | --- | --- | --- |
-| Especificação e plano da 2027-01-01-02 (só há o preparo) | a entrada dela na fase 4 | agente escreve, usuário aprova |
+| Aprovação da [especificação](../../contexts/identidade-e-acesso/specs/2027-01-02-email-das-pessoas.md) e do plano da 2027-01-01-02 | a entrada dela na fase 4 | usuário |
 | Ligar as demandas no site de testes | experimentar a 14 B a D | já aprovado, no fim da fase 5 |
 | Ligar as demandas em todos | uso real da 14 B a D e dos resultados da 06 | usuário, depois de experimentar |
 | Prova do Telegram e do WhatsApp e conferência do disco | os dois no catálogo da 04 | QA e usuário; sem isso a 04 segue sem eles |
@@ -45,6 +47,6 @@ Mudou em relação ao anterior: a fase 4 virou duas (montar e pessoas) e a 6 vir
 
 ## Como executar
 
-- Uma fase por vez. Dentro dela, em paralelo só o que não disputa arquivo; cada plano lista as disputas.
+- Uma fase por vez. Fechada uma, a seguinte começa sem esperar o teste do usuário; o que ele apontar entra na frente. Dentro dela, em paralelo só o que não disputa arquivo; cada plano lista as disputas.
 - Executoras em Sonnet 5.6 Medium, com revisão do agente principal.
 - Volta ao usuário só o que for dependência nova, exclusão de dados, segredo, gasto real fora da verba, gravação em sistema externo ou decisão de produto.

@@ -204,6 +204,19 @@ Pergunta do usuário (2027-01-02): “Oque mais que é comfigurado com toogles o
 
 **Citação** (2027-01-02): “seria interessante se por exemplo podessemos conectar um humano(bot pessoal) a esses recursos para que a experiência de so de uma pessoa que não administra a estrutura ser ao máximo "No UI" realizando essas operações via seu bot pessoal”, “Q95 isso deve ser configurável se irá permitir a aprovação via web ou via algum canal de inetração” e “Restante as recomendações”.
 
+## Roadmap e formato dos nós (Q96 a Q101)
+
+| Pergunta | Decisão |
+| --- | --- |
+| Q96 | Seis fases, 3 a 8, na ordem do [roadmap de execução](../../../docs/changes/decisions/2027-01-02-roadmap-de-execucao.md). Aprovar não inicia a execução. |
+| Q97 | Ao fim de uma fase, a seguinte começa sem esperar o teste dele; o que ele apontar entra na frente. |
+| Q98 | Especificação da 2027-01-01-02 escrita agora, para ele aprovar. |
+| Q99 | Documentação na `main` por um pull request só de documentos. |
+| Q100 | **Escolha do usuário:** nós em bola ou quadrado de cantos arredondados, configurável. Cada pessoa escolhe; a administração define o padrão da empresa. |
+| Q101 | De fábrica, misto: empresa e setores em quadrado; bots, pessoas e recursos em bola. |
+
+**Citação** (2027-01-02): “Todas recomendações más antes eu quero ver uma coisa sobre o design dos nós e conexões no studio eu quero que seja no formato bola ou quadrado com cantos arredondados e isso deve ser configurável” e, depois do protótipo, “Todas recomendações em seguida eu quero que liste aqui quais serão as mudanças do roadmap”.
+
 ## Confirmação
 
 2027-01-02. À lista com o resumo final, os cinco itens, os temas futuros e as Q34 e Q35, o usuário respondeu: “Todas recomendações”. A confirmação é do entendimento: cada etapa de código tem especificação e plano próprios, com a aprovação dele.

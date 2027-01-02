@@ -7,6 +7,7 @@ O que vale hoje, já com as trocas que o usuário fez pelo caminho. A citação 
 | Tema | Decisão | Onde |
 | --- | --- | --- |
 | Mapa | Linha é permissão ou pertencimento, nunca ordem de execução. Quatro layouts automáticos, sem posição livre. O zoom só aproxima. Visões: Estrutura, Só setores, Só bots, Conexões e Recursos. Layout e visão são de cada pessoa. | 03, [spec](../../contexts/interface-e-desktop/specs/2027-01-02-studio-2-painel-visoes-e-mapa-vivo.md) |
+| Formato dos nós | Bola ou quadrado de cantos arredondados, com o nome fora. Cada pessoa escolhe, para todos ou por grupo; a administração define o padrão da empresa. De fábrica: empresa e setores em quadrado, o resto em bola. | 03 |
 | Painel | Um clique em qualquer nó abre o painel direito, com Conversa e Configurar. Janela grande só para tarefa longa. | 03 |
 | Nós de recurso | Ferramentas, Skills, Memória, Informações, Canais e Automações. Navegador, computador remoto e as outras capacidades são itens de Ferramentas. | 03 e 04 |
 | Mapa vivo | Todo movimento vem de um fato do servidor e só aparece a quem já vê o bot e o recurso. Completa, discreta ou desligada. | 03 |
@@ -18,6 +19,7 @@ O que vale hoje, já com as trocas que o usuário fez pelo caminho. A citação 
 | Pessoa | Um nó só: o bot pessoal. A ligação configura, por sentido, dúvida, aprovação, tarefa, conversa e ordem. Silêncio nunca autoriza. | 14, [spec](../../contexts/servidor-e-conversas/specs/2027-01-02-studio-2-no-humano.md) |
 | Aprovação | Pela web ou pelo canal, configurável por ligação e por tipo de ação; nasce só na web. No canal, com código de uso único. Senha, chave e conexão de conta só em tela. | 14 |
 | “No UI” | A pessoa se liga a recursos do setor (consultar, contribuir, cuidar) e os usa pelo bot pessoal, com a autoridade dela. | 14 |
+| E-mail das pessoas | Só para quem administra pessoas e para a própria; a web reconhece cada um pela chave. Especificação à espera de aprovação. | 2027-01-01-02, [spec](../../contexts/identidade-e-acesso/specs/2027-01-02-email-das-pessoas.md) |
 | Operação | Engrenagem com configurações, fila do que pede ação, resultados por equipe e custo. Suplente nas automações, sem herdar autoridade. | 06, [spec](../../contexts/interface-e-desktop/specs/2027-01-02-studio-2-engrenagem-e-operacao.md) |
 | Memória | Modal com grafo por bot e por setor. Bots ligam as próprias notas, medido antes de valer para todos. | 07, [spec](../../contexts/servidor-e-conversas/specs/2027-01-02-studio-2-memoria-em-grafo.md) |
 | Informações | Pasta por setor: pessoas enviam, bots do setor leem. Base de documentos com busca e citação. | 09 e 18, [spec](../../contexts/servidor-e-conversas/specs/2027-01-02-studio-2-pastas-e-documentos.md) |

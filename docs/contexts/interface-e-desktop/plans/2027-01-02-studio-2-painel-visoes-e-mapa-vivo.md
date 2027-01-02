@@ -17,18 +17,20 @@ TDD; só testes focados, guardas de `src/` e catracas (`scripts/testing/*ratchet
 
 ## Entrega 2 — zoom sem detalhe e canvas (R6)
 
-- **T4** `lib/studio/detail.ts` (saem níveis e `createDetail`), `visible.ts` (sai `MAX_DRAWN`), os nós (um tamanho só). Teste: `detail.test.ts`, “the zoom changes no node”.
+- **T4** `lib/studio/detail.ts` (saem níveis e `createDetail`), `visible.ts` (sai `MAX_DRAWN`), os nós (um tamanho só, no formato de T22). Teste: `detail.test.ts`, “the zoom changes no node”.
 - **T5** novo `components/studio/map/MapCanvas.tsx` e `lib/studio/paint.ts`: `paint(ctx, scene: PaintScene, view: View): void`; DOM até 350 visíveis; lotes abaixo de 0,16; nó em foco em DOM; minimapa intacto. Teste: `lib/studio/paint.test.ts`, “above 350 in view nothing is left out”; `StudioCanvas.dom.test.ts`, “the focused node stays in the page”.
 - **T6** `StudioList.tsx`: famílias, itens, linhas sob demanda e “Ver em lista”. Teste: `StudioList.dom.test.ts`, “every node is reachable by keyboard”.
 - **T7** medida: `scripts/testing/studio-scale.test.ts` com 2.269 e 11.336 nós; registrar os milissegundos no ledger (aceite: todos os nós; tempo é registro, não gate).
 
-## Entrega 3 — visões, layouts, ordem e preferências (R2 a R4)
+## Entrega 3 — visões, layouts, ordem, formato e preferências (R2 a R4, R9)
 
-- **T8** `shared/studio-prefs.ts`: `StudioPrefs { view: "structure"|"units"|"bots"|"links"|"resources"; layout: "lr"|"tb"|"mm"|"blocks"; sort: "manual"|"name"|"action"; links: ("bot-bot"|"bot-person"|"person-person")[]; hidden: StudioType[]; activity: "full"|"soft"|"off" }`. Teste: `studio-prefs.test.ts`.
-- **T9** `server/person-preferences.ts`, `server/routes/me.ts`, `route-permissions.ts`, `server/app-settings/registry-preferences.ts`. Teste: `server/routes/me-studio.test.ts`, “only one's own, and no script token”; e em `registry-preferences` o ajuste pela conversa.
+- **T8** `shared/studio-prefs.ts`: `StudioPrefs { view: "structure"|"units"|"bots"|"links"|"resources"; layout: "lr"|"tb"|"mm"|"blocks"; sort: "manual"|"name"|"action"; links: ("bot-bot"|"bot-person"|"person-person")[]; hidden: StudioType[]; activity: "full"|"soft"|"off"; shapes: NodeShapes }`, com `NodeShapes = Partial<Record<"units"|"agents"|"resources", "ball"|"square">>`; grupo ausente segue a empresa. Teste: `studio-prefs.test.ts`.
+- **T9** `server/person-preferences.ts`, `server/routes/me.ts`, `route-permissions.ts`, `server/app-settings/registry-preferences.ts`. Teste: `server/routes/me-studio.test.ts`, “only one's own, and no script token”; e em `registry-preferences` o ajuste pela conversa. Padrão da empresa: `studio.nodeShapes` em `config.ts` e `registry-config.ts`, `org.manage` em `app-settings/permissions.ts`; o `GET` responde `{ prefs, company: NodeShapes }`. Teste: “the company's shape takes org.manage”.
 - **T10** `lib/studio/views.ts`: `viewTree(tree, view, prefs): StudioTree` e `orderTree(tree, sort, urgency)`. Teste: `views.test.ts`, “each view, filter and switch”; “hidden unit keeps its children”.
 - **T11** `lib/studio/layout.ts`, `curves.ts`, `areas.ts`, `drag.ts`: `layoutTree(tree, opened, sizeOf, kind)`. Teste: `layout.test.ts`, “no two boxes overlap in the four layouts”.
 - **T12** `StudioTopBar.tsx`, `StudioViews.tsx`, novo `lib/studio/use-studio-prefs.ts`. Teste: `StudioViews.dom.test.ts`, “the choice comes back”.
+
+- **T22** `lib/studio/shape.ts`: `shapeOf(kind: StudioType, own: NodeShapes, company: NodeShapes): "ball"|"square"` e `shapeBox(box, kind, label: "below"|"beside"): { x; y; side }`, usados pelos nós, `curves.ts`, `paint.ts` e `ActivityLayer.tsx`. Entra na entrega 2, com o formato de fábrica; o botão **Formato** (`StudioTopBar.tsx`) entra com a T12. Teste: `shape.test.ts`, “own choice, then the company's, then the factory's”; “a line ends on the edge of both shapes”; `StudioTopBar.dom.test.ts`, “changing the shape moves no node”.
 
 ## Entrega 4 — seis nós e capacidades (R5)
 
@@ -48,7 +50,7 @@ TDD; só testes focados, guardas de `src/` e catracas (`scripts/testing/*ratchet
 
 ## Ordem e paralelo
 
-1 → 2 → 3 → 4 → 5 na junção. Podem ser escritos em paralelo, sem disputar arquivo: T8 e T9; T11; T13 a T15; T18 e T19; T5. T1 a T3, T4, T12, T16 e T21 mexem nas mesmas telas e vão em série.
+1 → 2 → 3 → 4 → 5 na junção. Podem ser escritos em paralelo, sem disputar arquivo: T8 e T9; T11; T13 a T15; T18 e T19; T5, depois da T22. T1 a T3, T4, T12, T16 e T21 mexem nas mesmas telas e vão em série.
 
 ## Disputa com outras mudanças do Studio 2
 
@@ -63,7 +65,7 @@ TDD; só testes focados, guardas de `src/` e catracas (`scripts/testing/*ratchet
 
 ## Cobertura
 
-R1→A1→T1–T3; R2→A2→T8, T10, T12; R3→A3→T10, T11; R4→A4→T8, T9, T12; R5→A5→T13–T17; R6→A6→T4–T7; R7→A7→T18–T21; R8→A8→T18, T21.
+R1→A1→T1–T3; R2→A2→T8, T10, T12; R3→A3→T10, T11; R4→A4→T8, T9, T12; R5→A5→T13–T17; R6→A6→T4–T7; R7→A7→T18–T21; R8→A8→T18, T21; R9→A9→T8, T9, T11, T12, T22.
 
 ## Entrega final
 
