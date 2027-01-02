@@ -1,6 +1,6 @@
 # Grilling — o que é da empresa, do responsável e do membro, e o uso só pelo canal (2027-01-02-20)
 
-**Situação:** em andamento. Nada aqui autoriza código.
+**Situação:** fechado em 2027-01-02. Especificações e planos da 20 e da 21 aguardam aprovação; nada aqui autoriza código.
 
 ## Pedido
 
@@ -42,13 +42,13 @@
 | Q132 | 10 minutos, ajustável de 5 a 60; um uso; só em conversa direta; abrir a página não conclui nada. |
 | Q133 | Aprovação pelo canal é em linguagem natural, conversando com o bot. Substitui o código curto da 2027-01-02-14. Por tipo de ação, a administração escolhe web ou conversa; de fábrica, web. |
 | Q134 | Papéis na fase 3, antes da 02. Nó Humano configurável, autonomia do responsável, modo só canal e links na fase 5, com a 14. |
+| Q135 | O aparelho é lembrado por 30 dias, ajustável. |
+| Q136 | Aprovação só pela web ou pelo canal, as duas em linguagem natural, nunca por link. Só vale a resposta da própria pessoa àquele pedido; na dúvida, o bot pergunta; tudo na Auditoria. Quem só usa o canal nasce aprovando por ele, menos pagamento, exclusão e acesso. |
 
 **Citações** (2027-01-02): “Q109 sim e sobre o membro vão ter 2 opções dele realizar esse uso que será via web ou via os canais de interação”; “q110 O bot pessoal não pode criar bots más devemos dar o poder dele criar sub agentes nas tarefas inclusive esse tipo de permissão seria concedida por meio de conexão no studio”; “Q114 inclusive um resposável pelo setor devemos também ter a possibilidade de configurar a autonomia”; “Q120 deve dar sim isso é definido pelo administrador”; “restante todas recomendações”; “Q127 sim e podemos utilizar email também como validação opcional pela administração”; “Q129 […] eu quero que isso seja configurável inclusive por exemplo para o vault pessoal da pessoa poderiamos criar links seguros efêmeros”; “Restante todas recomendações”; “Q130 aprovação e recusa de decisão ainda não isso podemos deixar no canal”; “Q131 não precisa avisar a administração isso pode ficar na auditoria registrado somente, vamos ver uma forma de não prejudicarmos a experiência de uso pratico”; “Q133 quando não for escolhido o link seguro, deve disponibilizar a possibilidade de aprovação pratica com liguagem natural interagindo com o bot”; “Restante as recomendações”.
 
-## Em aberto
 
-- Q135: como o PIN não atrapalha o uso (aparelho lembrado).
-- Q136: o padrão de quem usa só o canal e as proteções da aprovação em linguagem natural.
+**Citação** (2027-01-02): “Q136 aliás eu vou querer que aprovação tenha somente 2 formas sem possibilidade de link. Via web ou via canal de interação as 2 com a experiência de aprovação de linguagem natural conforme oque ficou recomendado”; “restante todas recomendações”.
 
 ## Muda regra vigente
 

@@ -17,7 +17,10 @@ O que vale hoje, já com as trocas que o usuário fez pelo caminho. A citação 
 | Aprendizagem | Automática no que o próprio bot aprendeu, com desfazer; no resto, só propõe. | 04 |
 | Herança | Alcance por item, exceção por subsetor e item obrigatório, que vence bloqueio já gravado no bot. Abaixo só se reduz. Atualizar não muda acesso de ninguém. | 05, [spec](../../contexts/identidade-e-acesso/specs/2027-01-02-studio-2-heranca-personalizavel.md) |
 | Pessoa | Um nó só: o bot pessoal. A ligação configura, por sentido, dúvida, aprovação, tarefa, conversa e ordem. Silêncio nunca autoriza. Só a ligação, nunca o bot, permite interromper o horário de silêncio. | 14, [spec](../../contexts/servidor-e-conversas/specs/2027-01-02-studio-2-no-humano.md) |
-| Aprovação | Pela web ou pelo canal, configurável por ligação e por tipo de ação; nasce só na web. No canal, com código de uso único. Senha, chave e conexão de conta só em tela. | 14 |
+| Aprovação | Pela web ou pelo canal, configurável por ligação e por tipo de ação, os dois em linguagem natural e nenhum por link. Nasce na web; para quem só usa o canal, nasce nele, menos pagamento, exclusão e acesso. | 14 e 21 |
+| Papéis | A administração decide o que existe, o responsável monta o setor com o liberado, o membro usa. Membro e bot pessoal não criam bots; motor, chave e segurança nunca vão ao membro. | 20, [spec](../../contexts/identidade-e-acesso/specs/2027-01-02-papeis-na-empresa.md) |
+| Bot pessoal | A administração liga ao nó da pessoa subagentes, ferramentas, skills, recursos, automações e canais, com padrão por empresa e setor. O responsável age por ele com nível por tipo de ação. | 21, [spec](../../contexts/identidade-e-acesso/specs/2027-01-02-bot-pessoal-e-uso-pelo-canal.md) |
+| Só canal | Web e canal, só web ou só canal, definido pela administração; e-mail opcional. Senha, chave e conta própria por link seguro de um uso, com PIN e aparelho lembrado. | 21 |
 | “No UI” | A pessoa se liga a recursos do setor (consultar, contribuir, cuidar) e os usa pelo bot pessoal, com a autoridade dela. No mapa, um filtro próprio de Conexões. | 14 |
 | E-mail das pessoas | Só para quem administra pessoas e para a própria; a web reconhece cada um pela chave. O bot também deixa de recebê-lo quando a pessoa por quem age não administra pessoas. | 2027-01-01-02, [spec](../../contexts/identidade-e-acesso/specs/2027-01-02-email-das-pessoas.md) |
 | Operação | Engrenagem com configurações, fila do que pede ação, resultados por equipe e custo. Suplente nas automações, sem herdar autoridade. | 06, [spec](../../contexts/interface-e-desktop/specs/2027-01-02-studio-2-engrenagem-e-operacao.md) |
@@ -34,6 +37,8 @@ Padrões aprovados para quem entra depois: as demandas (`features.singleLine`) l
 | Posição livre dos nós (Q8) | layouts automáticos |
 | Pagamento, exclusão e acesso só na web (Q40) | configurável por ligação (Q87, Q95) |
 | Aprendizagem “só propor” (Q70) | automática no que o bot aprendeu (Q82) |
+| Aprovar pelo canal com código curto | linguagem natural (Q133, Q136) |
+| Quem cuida do bot escolhe a IA | administração; responsável, entre as liberadas (Q107) |
 | Só responsável e administração gravam na pasta (Q88) | membros contribuem, também pelo bot pessoal (Q91 a Q95) |
 
 ## Cancelado ou recusado
