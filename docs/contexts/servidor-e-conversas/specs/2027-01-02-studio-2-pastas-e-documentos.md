@@ -11,7 +11,7 @@ Registro: [mudança](../../../changes/registro/2027-01-02-09.md) · [grilling](.
 | Quem grava na pasta do setor? | Responsável e `bots.manage` fazem tudo; membro do setor envia e arquiva o que enviou. | Só responsável e `bots.manage`. |
 | Bot grava na pasta do setor? | Não nesta versão: o que um bot lê de fora não se espalha aos outros por arquivo. | Bots só leem. |
 
-Resolvido sem pergunta nova: a base de documentos é mudança própria (Q4), a entrega B, com registro e PR próprios.
+Resolvido sem pergunta nova: a base de documentos é mudança própria (Q4), a entrega B, com registro ([2027-01-02-18](../../../changes/registro/2027-01-02-18.md)) e PR próprios.
 
 Nenhuma dependência nova: `pdfjs-dist` e `mammoth` já estão em `package.json`.
 
