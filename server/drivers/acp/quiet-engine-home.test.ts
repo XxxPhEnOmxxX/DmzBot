@@ -55,7 +55,7 @@ async function quietTurn(engine: (typeof ENGINES)[number], input: { homes: boole
   } as never) as ProviderInstance;
   cleanups.push(() => instance.dispose?.());
   if (input.homes) {
-    engineHomes.start({ dataDir, serverHome: home, audienceOf: () => "team", threads: () => [], log: () => {}, commonSignIns: true });
+    engineHomes.start({ dataDir, serverHome: home, audienceOf: () => "team", threads: () => [], log: () => {} });
     cleanups.push(() => engineHomes.stop());
   }
   const log = join(input.logIn === "server" ? home : audienceHome(dataDir, "team"), engine.log);

@@ -226,7 +226,7 @@ describe("a deleted subject's conversation", () => {
     /** Real homes and the real cleanup. `renews`: the engine of that conversation wrote its own copy, as it does outside a box. */
     const signedIn = () => {
       const homes = new EngineHomes(), one = subjects({ keepSignIns: (audience) => homes.keepSignIns(audience, [{ HOME: one.home }]) });
-      homes.start({ dataDir: one.dataDir, serverHome: one.home, audienceOf: subjectAudience, threads: () => [], log: () => {}, commonSignIns: true });
+      homes.start({ dataDir: one.dataDir, serverHome: one.home, audienceOf: subjectAudience, threads: () => [], log: () => {} });
       const minutesAgo = (path: string, text: string, minutes: number) => { writeFileSync(path, text); const at = Date.now() / 1000 - minutes * 60; utimesSync(path, at, at); };
       const team = put(join(one.home, ".codex", "auth.json"));
       minutesAgo(team, '{"token":"first"}', 60);

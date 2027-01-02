@@ -6,11 +6,10 @@ import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative } from "node:path";
 
-import { audienceMember, type Audience } from "../audience.ts";
+import type { Audience } from "../audience.ts";
 import type { ProviderInstance } from "../contracts.ts";
 import { audienceHome, audienceHomeKey, audienceHomes, homedSpawn, type HomedSpawn } from "./layout.ts";
 import { migrateEngineHomes, type MigrationResult, type MigrationThread } from "./migrate.ts";
-import { settleOwnSignIns } from "./own-sign-ins.ts";
 import { linkSignInFolder, SETTLED_MS, syncSignIn, syncSignIns } from "./sign-ins.ts";
 
 export interface EngineHomesSetup {
@@ -21,12 +20,6 @@ export interface EngineHomesSetup {
   threads(): Iterable<MigrationThread>;
   env?: Record<string, string | undefined>;
   log?: (line: string) => void;
-  /** Whether an audience is one person's own, whose home may keep their personal sign-ins (own-sign-ins.ts); by default a
-   * member audience is. A conversation shared with someone is nobody's own. */
-  ownAudience?(audience: Audience): boolean;
-  /** Server mode: every engine's sign-in is the server's, common to everyone, a personal plan's too; only the sessions are
-   * apart. Off, a personal plan's sign-in is each person's own (own-sign-ins.ts). */
-  commonSignIns?: boolean;
 }
 
 export class EngineHomes {
@@ -46,11 +39,6 @@ export class EngineHomes {
 
   active(): boolean {
     return this.#setup !== null;
-  }
-
-  /** Whether a personal plan's sign-in is each person's own here: on a Team Cloud, never where sign-ins are common. */
-  ownSignIns(): boolean {
-    return this.#setup !== null && this.#setup.commonSignIns !== true;
   }
 
   /** Runs `start` with what it spawns counted as this conversation's (and its bot's, when the caller names it). */
@@ -126,7 +114,6 @@ export class EngineHomes {
     });
     const shared = [...homed.shared, ...homed.signInFolders.filter((folder) => !linked.includes(folder)).flatMap((folder) => folder.files)];
     syncSignIns(shared, (target) => others.map((dir) => join(dir, relative(home, target))));
-    settleOwnSignIns(homed.personal, this.#own(setup, setup.audienceOf(threadId)));
     return { ...homed, shared, signInFolders: linked };
   }
 
@@ -144,12 +131,7 @@ export class EngineHomes {
   }
 
   #homed(setup: EngineHomesSetup & { serverHome: string }, env: Record<string, string | undefined>, home: string): HomedSpawn {
-    const homed = homedSpawn(env, { dataDir: setup.dataDir, serverHome: setup.serverHome, home });
-    return setup.commonSignIns ? { ...homed, shared: [...homed.shared, ...homed.personal], personal: [] } : homed;
-  }
-
-  #own(setup: EngineHomesSetup, audience: Audience): boolean {
-    return setup.ownAudience ? setup.ownAudience(audience) : audienceMember(audience) !== null;
+    return homedSpawn(env, { dataDir: setup.dataDir, serverHome: setup.serverHome, home });
   }
 }
 

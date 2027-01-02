@@ -166,8 +166,8 @@ describe("server mode: folders, git and the consolidation follow the audience", 
   it("starts the engines' homes, scopes the box and resolves git by the conversation's person", () => {
     const { engineHomes, box } = build();
     expect(engineHomes.start).toHaveBeenCalledTimes(1);
-    // The provider's sign-in stays the server's, common to everyone.
-    expect(engineHomes.start).toHaveBeenCalledWith(expect.objectContaining({ commonSignIns: true }));
+    // The provider's sign-in is the server's, common to everyone: there is nothing to ask for, and no one's own.
+    expect(Object.keys(engineHomes.start.mock.calls[0]![0]).sort()).toEqual(["audienceOf", "dataDir", "threads"]);
     expect(box.scopeAudiences).toHaveBeenCalledTimes(1);
     build();
     expect(gitAudience("ana-chat")).toBe(ANA);
