@@ -1,6 +1,6 @@
 # 2027-01-02-21 — Plano: bot pessoal configurável e uso só pelo canal
 
-**Situação:** aguarda aprovação do usuário. Não autoriza código.
+**Situação:** aprovada pelo usuário em 2027-01-02 (“Aprovo”).
 
 [Spec](../specs/2027-01-02-bot-pessoal-e-uso-pelo-canal.md). TDD, drivers falsos, migração só aditiva, sem dependência nova, sem subagentes. Fase 5. Cinco entregas, um PR cada, com testes focados, `pnpm typecheck`, `pnpm lint`, `pnpm i18n:check`, charters e ledger.
 

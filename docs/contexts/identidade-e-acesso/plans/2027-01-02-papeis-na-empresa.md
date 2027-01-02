@@ -1,6 +1,6 @@
 # 2027-01-02-20 — Plano: papéis na empresa
 
-**Situação:** aguarda aprovação do usuário. Não autoriza código.
+**Situação:** aprovada pelo usuário em 2027-01-02 (“Aprovo”).
 
 [Spec](../specs/2027-01-02-papeis-na-empresa.md). TDD, drivers falsos, migração só aditiva no esquema, sem dependência nova, sem subagentes. Fase 3, depois da 2027-01-02-19 e **antes da 02**. Três entregas, um PR cada, com testes focados, `pnpm typecheck`, `pnpm lint`, `pnpm i18n:check`, charters e ledger.
 

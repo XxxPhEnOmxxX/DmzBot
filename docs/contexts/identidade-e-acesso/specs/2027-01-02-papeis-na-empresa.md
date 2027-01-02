@@ -1,6 +1,6 @@
 # 2027-01-02-20 — Papéis na empresa
 
-**Situação:** aguarda aprovação do usuário. Não autoriza código.
+**Situação:** aprovada pelo usuário em 2027-01-02 (“Aprovo”).
 
 Decisões: Q107 a Q119 do [grilling](../../../../.superpowers/sdd/2027-01-02-20-papeis-e-uso-pelo-canal/grilling.md).
 

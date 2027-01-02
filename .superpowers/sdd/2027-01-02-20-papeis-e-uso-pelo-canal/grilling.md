@@ -1,6 +1,6 @@
 # Grilling — o que é da empresa, do responsável e do membro, e o uso só pelo canal (2027-01-02-20)
 
-**Situação:** fechado em 2027-01-02. Especificações e planos da 20 e da 21 aguardam aprovação; nada aqui autoriza código.
+**Situação:** fechado em 2027-01-02. Especificações e planos da 20 e da 21 aprovados pelo usuário no mesmo dia: “Aprovo”.
 
 ## Pedido
 

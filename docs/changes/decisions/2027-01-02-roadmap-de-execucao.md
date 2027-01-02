@@ -24,7 +24,7 @@ Mudou em relação ao anterior: a fase 4 virou duas (montar e pessoas) e a 6 vir
 ## Por que nesta ordem
 
 - A 02 e a 03 refazem as telas em que todas as outras mexem.
-- A 20 vem antes da 02: sem os modos, o membro passaria a ver opções que não são dele. A 20 e a 21 ainda esperam a aprovação do usuário.
+- A 20 vem antes da 02: sem os modos, o membro passaria a ver opções que não são dele. A 20 e a 21 foram aprovadas pelo usuário em 2027-01-02.
 - A 05 E1 junta o cálculo de acesso num lugar só, sem mudar comportamento; o catálogo, a pessoa e a pasta dependem dele.
 - O e-mail (2027-01-01-02) entra antes da 14 A, que mostra aos outros só nome, papel e disponibilidade.
 - A 14 E não depende das demandas; a B, a C e a D só têm efeito onde elas estão ligadas.

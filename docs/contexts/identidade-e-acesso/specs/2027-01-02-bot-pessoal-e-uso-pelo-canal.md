@@ -1,6 +1,6 @@
 # 2027-01-02-21 — Bot pessoal configurável e uso só pelo canal
 
-**Situação:** aguarda aprovação do usuário. Não autoriza código.
+**Situação:** aprovada pelo usuário em 2027-01-02 (“Aprovo”).
 
 Decisões: Q110, Q114, Q115 e Q119 a Q136 do [grilling](../../../../.superpowers/sdd/2027-01-02-20-papeis-e-uso-pelo-canal/grilling.md).
 
