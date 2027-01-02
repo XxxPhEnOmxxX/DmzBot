@@ -1,6 +1,6 @@
 # 2027-01-02-05 — Plano: herança personalizável e “Por que ele tem isto?”
 
-**Situação:** proposta, espera a aprovação do usuário.
+**Situação:** aprovada pelo usuário em 2027-01-02.
 
 [Spec](../specs/2027-01-02-studio-2-heranca-personalizavel.md). TDD; só testes focados, catracas e guardas; texto novo em `en.json` e `pt-br` com `pnpm i18n:check`. Lógica em módulos novos, não em `server/index.ts`. Migração aditiva. Começa depois da entrega 1 da 03 (painel) e antes da 14. Duas entregas, cada uma com PR: **E1** (T1–T7), sem mudança de comportamento; **E2** (T8–T16).
 

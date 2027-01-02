@@ -1,6 +1,6 @@
 # Plano — uma interface só (2027-01-02-02)
 
-**Situação:** proposta, espera a aprovação do usuário.
+**Situação:** aprovada pelo usuário em 2027-01-02.
 
 [Spec](../specs/2027-01-02-studio-2-uma-interface-so.md). Remover o modo por grupo de telas e só no fim a chave. Sem dependência, migração ou serviço real. Caminhos relativos a `src/components/`, salvo indicação.
 

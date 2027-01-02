@@ -1,6 +1,6 @@
 # 2027-01-02-14 — Plano: nó Humano
 
-**Situação:** proposta, espera a aprovação do usuário.
+**Situação:** aprovada pelo usuário em 2027-01-02.
 
 [Spec](../specs/2027-01-02-studio-2-no-humano.md). TDD, drivers falsos, migração só aditiva, sem dependência nova, sem subagentes. Quatro entregas, cada uma com branch, PR para a `main`, testes focados, `pnpm typecheck`, `pnpm lint`, `pnpm i18n:check`, charters e ledger. Depende de 03 (painel), 04 (“+”) e 05 (herança).
 
@@ -14,7 +14,7 @@
 
 4. **Contrato e tabela** (R3). Novo `shared/person-link.ts`, `server/identity/person-links.ts`, `identity/db.ts` (próxima versão livre), `audit-events.ts`.
    - `type Ask = "doubt" | "approval" | "task" | "conversation"`; `type Command = "order" | "task"`
-   - `PersonLink { id; person; end: {kind:"bot"|"unit"; id}; asks: Ask[]; commands: Command[]; authority: Authority[]; hours: number; position: number }`
+   - `PersonLink { id; person; end: {kind:"bot"|"unit"; id}; asks: Ask[]; commands: Command[]; authority: Authority[]; hours: number; position: number; approveVia: "web" | "channel" }`
    - `chain(botId, ask): { person: string; link: string | null; skipped?: "invited" | "disabled" }[]`
 
    Teste: `server/identity/person-links.test.ts` “a unit's link reaches bots below, own links come first”.
@@ -40,7 +40,7 @@
     - `mandates.answer(id, allow, person, via?: { link: string })`; o uso reconfere.
 
     Testes: `authority-cover.test.ts` “what cannot be checked is not covered”; `authority.test.ts` “a delegated yes runs once and never beyond either person”.
-12. **Registro e web** (A9). `audit-events.ts`, `routes/calls.ts`, `host/messenger-asks.ts` (recusa cartão de chamada), `PersonLinkPanel.tsx`, `CallCard.tsx`. Teste: e2e `server/demands-delegated-yes.e2e.test.ts` “recorded, and refused from a messenger”.
+12. **Registro e web** (A9). `audit-events.ts`, `routes/calls.ts`, `host/messenger-asks.ts` (cartão de chamada só com a ligação em `approveVia: "channel"`, e nunca de pagamento, exclusão ou acesso), `PersonLinkPanel.tsx`, `CallCard.tsx`. Teste: e2e `server/demands-delegated-yes.e2e.test.ts` “recorded; from a messenger only when the link allows it, never a payment, deletion or access”.
 
 ## Entrega D — conversa, ordens, regra, assuntos (depois de B)
 

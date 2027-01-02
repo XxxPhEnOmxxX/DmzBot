@@ -1,6 +1,6 @@
 # Plano — topo e retirada da barra lateral (2027-01-02-08)
 
-**Situação:** proposta, espera a aprovação do usuário.
+**Situação:** aprovada pelo usuário em 2027-01-02.
 
 [Spec](../specs/2027-01-02-studio-2-topo-e-retirada-da-barra.md). Começa com 02, 03 e 06 na `main`. Sem dependência, migração ou serviço real. Caminhos em `src/`.
 

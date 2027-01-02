@@ -1,6 +1,6 @@
 # 2027-01-02-09 — Plano: pastas por setor e base de documentos
 
-**Situação:** proposta, espera a aprovação do usuário.
+**Situação:** aprovada pelo usuário em 2027-01-02, menos quem grava na pasta do setor (Q88), ainda em aberto.
 
 [Spec](../specs/2027-01-02-studio-2-pastas-e-documentos.md). Fase 6, depois da 03 e da 05. Sem dependência nova; só tabelas novas. TDD; testes focados, `pnpm typecheck`, `pnpm lint`, `pnpm i18n:check` e guardas de `src/`. Duas entregas, cada uma com PR; a B vira mudança própria se o usuário aprovar.
 

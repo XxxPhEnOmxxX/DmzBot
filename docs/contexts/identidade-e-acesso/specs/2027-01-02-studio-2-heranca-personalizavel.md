@@ -1,6 +1,6 @@
 # 2027-01-02-05 — Studio 2: herança personalizável e “Por que ele tem isto?”
 
-**Situação:** proposta, espera a aprovação do usuário.
+**Situação:** aprovada pelo usuário em 2027-01-02.
 
 ## Decisão do usuário
 

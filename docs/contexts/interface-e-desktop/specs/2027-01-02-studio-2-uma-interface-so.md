@@ -1,10 +1,12 @@
 # Spec — uma interface só (2027-01-02-02)
 
-**Situação:** proposta, espera a aprovação do usuário.
+**Situação:** aprovada pelo usuário em 2027-01-02.
 
 Mudança [2027-01-02-02](../../../changes/registro/2027-01-02-02.md). Trilha: remoção. Decisões: Q17 e Q23 do [grilling](../../../../.superpowers/sdd/2027-01-02-01-studio-2/grilling.md). Impacto visual D3.
 
 ## Só o usuário decide
+
+Respondido em 2027-01-02: vale a recomendação de cada linha. **Citação** (2027-01-02): “Q87 isso deve ser configurável”, “Q88 como os membros fariam isso ?” e “restante todas recomendações”.
 
 | Pergunta | Recomendação | Até a resposta |
 | --- | --- | --- |

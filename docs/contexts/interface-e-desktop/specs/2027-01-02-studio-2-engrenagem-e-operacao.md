@@ -1,6 +1,6 @@
 # 2027-01-02-06 — Studio 2: engrenagem, observabilidade e continuidade
 
-**Situação:** proposta, espera a aprovação do usuário.
+**Situação:** aprovada pelo usuário em 2027-01-02.
 
 [Registro](../../../changes/registro/2027-01-02-06.md) · [grilling](../../../../.superpowers/sdd/2027-01-02-01-studio-2/grilling.md) · [plano](../plans/2027-01-02-studio-2-engrenagem-e-operacao.md)
 

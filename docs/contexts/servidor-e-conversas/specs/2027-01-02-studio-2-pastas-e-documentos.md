@@ -1,10 +1,12 @@
 # 2027-01-02-09 — Studio 2: pastas por setor e base de documentos
 
-**Situação:** proposta, espera a aprovação do usuário.
+**Situação:** aprovada pelo usuário em 2027-01-02, menos quem grava na pasta do setor (Q88), ainda em aberto.
 
 Registro: [mudança](../../../changes/registro/2027-01-02-09.md) · [grilling](../../../../.superpowers/sdd/2027-01-02-01-studio-2/grilling.md) (Q4).
 
 ## Só o usuário decide
+
+Bots só leem: aprovado em 2027-01-02. Quem grava segue em aberto: o usuário perguntou como os membros enviariam. **Citação** (2027-01-02): “Q87 isso deve ser configurável”, “Q88 como os membros fariam isso ?” e “restante todas recomendações”.
 
 | Pergunta | Recomendação | Até a resposta |
 | --- | --- | --- |

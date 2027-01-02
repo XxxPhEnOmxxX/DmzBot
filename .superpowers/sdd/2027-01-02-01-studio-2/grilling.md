@@ -176,6 +176,22 @@ Pergunta do usuário (2027-01-02): “Oque mais que é comfigurado com toogles o
 
 **Citação** (2027-01-02): “Todas recomendações” e “Q81 computador remoto pode entrar como item de ferramenta então”. Recusados no mesmo dia, como nó ou linha: sala, computador como nó próprio, conta de IA e suplente (“Não gostei dessas ideias”); o suplente da 06 continua, sem linha no mapa. Os nós entram na 03, e conectar e desconectar pelo “+”, na 04.
 
+## Aprovação das especificações (Q82 a Q90)
+
+| Pergunta | Decisão |
+| --- | --- |
+| Q82 | A aprendizagem segue automática no que o próprio bot aprendeu; o resto ele propõe. Substitui o padrão “só propor” da Q70. |
+| Q83 | Bot novo só ativa depois de passar num teste, que não mexe em sistema; quem administra a instalação dispensa, com registro. |
+| Q84 | O responsável de setor cadastra MCP só por endereço remoto. |
+| Q85 | As demandas ligam primeiro só no site de testes; para todos, só com novo sim. |
+| Q86 | Quem cuida do bot liga uma pessoa a ele sem aceite; ela é avisada e pode pedir para sair. |
+| Q87 | **Escolha do usuário:** “isso deve ser configurável”. Por ligação; nasce só na web. Lido pelo agente, e dito a ele: pagamento, exclusão e acesso seguem só na web (Q40). |
+| Q88 | **Em aberto:** “como os membros fariam isso ?”. |
+| Q89 | Saem fixados em círculos, fixados universais e ferramentas em ícones. |
+| Q90 | Duas provas com o Claude real, dentro da verba de US$ 50 por dia. |
+
+**Citação** (2027-01-02): “Q87 isso deve ser configurável”, “Q88 como os membros fariam isso ?” e “restante todas recomendações”.
+
 ## Confirmação
 
 2027-01-02. À lista com o resumo final, os cinco itens, os temas futuros e as Q34 e Q35, o usuário respondeu: “Todas recomendações”. A confirmação é do entendimento: cada etapa de código tem especificação e plano próprios, com a aprovação dele.

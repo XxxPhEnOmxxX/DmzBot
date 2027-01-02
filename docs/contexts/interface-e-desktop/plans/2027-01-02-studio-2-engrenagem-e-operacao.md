@@ -1,6 +1,6 @@
 # 2027-01-02-06 — Plano: engrenagem, observabilidade e continuidade
 
-**Situação:** proposta, espera a aprovação do usuário.
+**Situação:** aprovada pelo usuário em 2027-01-02.
 
 [Spec](../specs/2027-01-02-studio-2-engrenagem-e-operacao.md). Depende de 02, 03, 04 e 14, todas antes dela na `main`. TDD, testes focados, guardas de `src/` e catracas. Texto novo em `src/locales/en.json` e `pt-br` (`pnpm i18n:check`). Lógica em módulos novos; rota nova pede linha em `server/identity/route-permissions.ts`. Sem dependência, migração de tabela, provider real ou dado apagado por este plano.
 

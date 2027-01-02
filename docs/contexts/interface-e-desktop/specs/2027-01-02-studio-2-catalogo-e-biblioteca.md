@@ -1,10 +1,12 @@
 # 2027-01-02-04 — Studio 2: “+” com catálogo, Biblioteca, teste antes de ativar e aprendizagem
 
-**Situação:** proposta, espera a aprovação do usuário.
+**Situação:** aprovada pelo usuário em 2027-01-02.
 
 Fontes: [grilling](../../../../.superpowers/sdd/2027-01-02-01-studio-2/grilling.md) (Q15, Q24, Q62–Q65, Q67–Q70, Q79–Q81), [roadmap](../../../changes/decisions/2027-01-02-roadmap-studio-2.md), [plano](../plans/2027-01-02-studio-2-catalogo-e-biblioteca.md). D3.
 
 ## Só o usuário decide
+
+Respondido em 2027-01-02: vale a recomendação de cada linha. **Citação** (2027-01-02): “Q87 isso deve ser configurável”, “Q88 como os membros fariam isso ?” e “restante todas recomendações”.
 
 | Pergunta | Recomendação | O que vale até a resposta |
 | --- | --- | --- |

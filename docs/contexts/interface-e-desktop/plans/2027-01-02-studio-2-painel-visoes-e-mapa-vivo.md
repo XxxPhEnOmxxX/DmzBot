@@ -1,6 +1,6 @@
 # 2027-01-02-03 — Plano: painel único, visões, nós de conexão, layouts e mapa vivo
 
-**Situação:** proposta, espera a aprovação do usuário.
+**Situação:** aprovada pelo usuário em 2027-01-02.
 
 [Spec](../specs/2027-01-02-studio-2-painel-visoes-e-mapa-vivo.md). React, SVG e canvas nativos; nenhuma dependência, migração ou exclusão de dados. Começa depois da 2027-01-02-02.
 

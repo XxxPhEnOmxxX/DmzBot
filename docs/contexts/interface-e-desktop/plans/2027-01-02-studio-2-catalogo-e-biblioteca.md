@@ -1,6 +1,6 @@
 # 2027-01-02-04 — Plano: catálogo, Biblioteca, teste e aprendizagem
 
-**Situação:** proposta, espera a aprovação do usuário.
+**Situação:** aprovada pelo usuário em 2027-01-02.
 
 [Spec](../specs/2027-01-02-studio-2-catalogo-e-biblioteca.md). Stack oficial, sem dependência nova. TDD com drivers falsos; migração só aditiva; nenhum serviço real, salvo a prova de U5 com o sim do usuário. Depende da 02 e da 03 na `main`. Quatro entregas, cada uma com branch `dev/2027-01-02-04-<parte>`, PR, gate e ledger próprios.
 

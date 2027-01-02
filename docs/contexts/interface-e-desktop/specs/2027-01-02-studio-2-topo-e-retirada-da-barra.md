@@ -1,6 +1,6 @@
 # Spec — topo e retirada da barra lateral (2027-01-02-08)
 
-**Situação:** proposta, espera a aprovação do usuário.
+**Situação:** aprovada pelo usuário em 2027-01-02.
 
 Mudança [2027-01-02-08](../../../changes/registro/2027-01-02-08.md). Trilha: remoção. Decisões: Q12 a Q14 do [grilling](../../../../.superpowers/sdd/2027-01-02-01-studio-2/grilling.md). Impacto visual D4. Depende da 02, da 03 (painel do nó) e da 06 (engrenagem).
 

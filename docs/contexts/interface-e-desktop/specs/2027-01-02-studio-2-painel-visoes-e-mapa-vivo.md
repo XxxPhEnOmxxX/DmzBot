@@ -1,6 +1,6 @@
 # 2027-01-02-03 — Studio 2: painel único, visões, nós de conexão, layouts e base do mapa vivo
 
-**Situação:** proposta, espera a aprovação do usuário.
+**Situação:** aprovada pelo usuário em 2027-01-02.
 
 [Grilling](../../../../.superpowers/sdd/2027-01-02-01-studio-2/grilling.md) (Q6 a Q8, Q11, Q26 a Q29, Q34, Q35, Q48, Q54 a Q61, Q79 a Q81). Depende da 2027-01-02-02 (sem modos).
 
