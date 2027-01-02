@@ -31,6 +31,8 @@ export function createTrace({ db }: Pick<MessengerDb, "db">) {
     failedOf: (thread: string): number => Number(db.prepare("SELECT count(DISTINCT message) AS n FROM outbox WHERE thread = ? AND state = 'failed' AND message IS NOT NULL").get(thread)!.n),
     /** Whether the bot said anything there from then on, the server's word on its work included, sent or not. */
     saidSince: (conversation: string, at: number): boolean => db.prepare("SELECT 1 FROM outbox WHERE conversation = ? AND bot IS NOT NULL AND created_at >= ?").get(conversation, at) !== undefined,
+    /** Whether an answer was handed over there from then on: a notice, or something the bot began, is none. */
+    repliedSince: (conversation: string, at: number): boolean => db.prepare("SELECT 1 FROM outbox WHERE conversation = ? AND purpose = 'reply' AND created_at >= ?").get(conversation, at) !== undefined,
     /** The direct conversations with a bot that someone wrote in during the last day anything happened, the last first: the
      * day before the server stopped, however long ago that is. */
     lately: (): { conversation: string; channel: string; contact: string; bot: string }[] => db.prepare(`SELECT v.id AS conversation, v.channel, v.contact, v.owner AS bot FROM conversations v JOIN inbox i ON i.conversation = v.id

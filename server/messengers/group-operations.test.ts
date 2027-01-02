@@ -290,7 +290,7 @@ describe("adding a group the service listed", () => {
     expect(keep.mock.calls).toEqual([[channel, expect.objectContaining({ id: "-200" })]]);
     const audit = JSON.stringify(db.prepare("SELECT * FROM audit WHERE event = 'agents.messenger-group-changed'").all());
     expect(audit).toMatch(/found/);
-    expect(audit + JSON.stringify(db.prepare("SELECT * FROM org_changes").all())).not.toMatch(/Obra|-200/);
+    expect(audit + JSON.stringify(db.prepare("SELECT * FROM org_changes").all())).not.toMatch(/Obra|-200(?![0-9a-f])/); // a random id may hold "-200b"
     expect(changed).toHaveBeenCalledTimes(1);
   });
 

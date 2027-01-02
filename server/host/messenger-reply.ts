@@ -44,6 +44,8 @@ export interface MessengerReplyDeps {
   alreadyOut(threadId: string, messageId: string): boolean;
   /** Whether the bot said anything there from then on (messengers/trace.ts). */
   saidSince(conversation: string, at: number): boolean;
+  /** Whether an answer was handed to the way out there from then on. */
+  repliedSince(conversation: string, at: number): boolean;
   /** Null when it is no longer there. */
   file(path: string): { ref: string; bytes: number } | null;
   enqueue(item: OutItem): unknown;
@@ -93,6 +95,20 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
     return deps.ownerOf(conversation) !== undefined && spent(read, at, turnId, deps.now?.() ?? Date.now()) ? { ...to, spent: true } : to;
   }
 
+  /** The other messengers by which the person who is answered wrote what this answer also answers, each with the newest of
+   * those messages. Security invariant: only a direct conversation of that same person with this bot, and only for what is
+   * said in one: a group is read by others. */
+  function alsoAsked(read: readonly Message[], from: NonNullable<ReturnType<typeof asked>>, botId: string, turnId: string): { conversation: string; key: string }[] {
+    if (from.person === undefined || from.answering === null || deps.ownerOf(from.conversation) !== botId) return [];
+    const found = new Map<string, string>();
+    for (const line of read.slice(read.findLastIndex((one) => one.turnTerminal === true && one.turnId !== turnId) + 1)) {
+      const key = line.role === "user" && !line.peerAsk && !line.relayed ? messengerKeyOf(line.sendId) : null, conversation = key === null ? null : deps.conversationOf(key);
+      if (key === null || conversation === null || conversation === from.conversation || line.sender?.id === undefined || deps.personId(line.sender.id) !== from.person) continue;
+      if (deps.ownerOf(conversation) === botId && !deps.repliedSince(conversation, line.at)) found.set(conversation, key);
+    }
+    return [...found].map(([conversation, key]) => ({ conversation, key }));
+  }
+
   /** What the turn said and attached since an answer of it that already ended. */
   const ofTurn = (path: readonly Message[], turnId: string): Message[] =>
     path.slice(path.findLastIndex((line) => line.turnId === turnId && line.answerEnded === true) + 1).filter((line) => line.role === "bot" && (line.turnId === turnId || line.sentInTurn === turnId));
@@ -114,7 +130,7 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
   const sayLost = (from: NonNullable<ReturnType<typeof asked>>, botId: string): void => { deps.finished(from.conversation, from.key, botId, "", true); };
 
   /** What a turn says there, once: the text of the line at `final`, and the files of `lines`. */
-  function deliver(bot: { id: string }, threadId: string, from: NonNullable<ReturnType<typeof asked>>, final: Message | undefined, lines: readonly Message[]): void {
+  function deliver(bot: { id: string }, threadId: string, from: NonNullable<ReturnType<typeof asked>>, final: Message | undefined, lines: readonly Message[], also: readonly { conversation: string; key: string }[]): void {
     const fixed = deps.instead?.(threadId, bot.id);
     if (fixed === null) return;
     const written = fixed ?? (final?.text?.trim() ? final.text : undefined), files = fixed === undefined ? filesOf(lines) : [], message = (final ?? lines.at(-1))?.id;
@@ -132,6 +148,10 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
     const text = written === undefined ? undefined : (deps.answeredInGroup?.(where.conversation, written) ?? written).trim() || undefined;
     if (text === undefined && !files.length) return;
     deps.enqueue({ ...where, purpose: "reply", bot: bot.id, ...(quotes === undefined ? {} : { quotes }), ...(text === undefined ? {} : { text }), ...(files.length ? { files } : {}), from: { thread: threadId, message } });
+    for (const { conversation, key: theirs } of also) {
+      const quoted = deps.quotesOf(theirs);
+      deps.enqueue({ ...where, conversation, answering: theirs, purpose: "reply", bot: bot.id, ...(quoted === undefined ? {} : { quotes: quoted }), ...(text === undefined ? {} : { text }), ...(files.length ? { files } : {}), from: { thread: threadId, message } });
+    }
   }
 
   const conversationAt = (line: Message | undefined): string | null => { const key = messengerKeyOf(line?.sendId); return key === null ? null : deps.conversationOf(key); };
@@ -150,8 +170,8 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
         const first = path.slice(0, joined[0] ?? final).findLast((one) => one.role === "user");
         if (new Set([first, ...joined.map((at) => path[at])].map(conversationAt)).size > 1) return null;
       }
-      const unread = new Set(joined.slice(read)), from = asked(threadId, path.slice(0, final).filter((_one, at) => !unread.has(at)), turnId);
-      if (from) deliver(bot, threadId, from, line, ofTurn(path.slice(0, final + 1), turnId));
+      const unread = new Set(joined.slice(read)), before = path.slice(0, final).filter((_one, at) => !unread.has(at)), from = asked(threadId, before, turnId);
+      if (from) deliver(bot, threadId, from, line, ofTurn(path.slice(0, final + 1), turnId), alsoAsked(before, from, bot.id, turnId));
       return line.id;
     },
 
@@ -183,7 +203,7 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
         }
         return;
       }
-      deliver(bot, threadId, from, path[final], ofTurn(path, turnId));
+      deliver(bot, threadId, from, path[final], ofTurn(path, turnId), alsoAsked(read, from, bot.id, turnId));
     },
   };
   return {
