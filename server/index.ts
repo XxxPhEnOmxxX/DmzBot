@@ -471,7 +471,7 @@ import {
   guardTurnDispatch,
   isTurnEventQuarantined, TURN_ENDED_REFUSAL,
 } from "./turn-dispatch-guard.ts";
-import { closeEach, createGracefulShutdown } from "./graceful-shutdown.ts"; import { publishListenUrl } from "./listen-url.ts";
+import { closeEach, createGracefulShutdown, createOpenWrites } from "./graceful-shutdown.ts"; import { publishListenUrl } from "./listen-url.ts";
 import { acquireDataDirLeaseForProcess, releaseOnceAtExit } from "./data-dir-lease.ts"; import { markEngineRunClean, startEngineRecords } from "./engine-records.ts";
 import { retiredModeRefusal } from "./retired-modes.ts";
 import { environmentDescriptor, loadEnvironmentId, serverInstall, serverVersion } from "./environment.ts"; import { checkinSilenced, createDailyCheckin } from "./daily-checkin.ts"; import { dataFormatAtStart } from "./data-format.ts"; import { openStoreOrStop } from "./registry-start.ts"; import { doctorAtStart } from "./doctor/start.ts"; import { createSelfHelpHost } from "./host/self-help-host.ts"; import { aboutDocsDir } from "./self-help.ts"; import { serverUpdateChecker } from "./routes/update-check.ts";
@@ -5366,7 +5366,7 @@ bus.subscribe((event: RuntimeEvent) => {
         break;
       }
       logFailedTurn(event); landParkedFiles(); // above the failure row, which stays the last, retryable line
-      pushMessage({ role: "bot", kind: "activity", tool: failedTurnTool(event.message, event) });
+      pushMessage({ role: "bot", kind: "activity", tool: failedTurnTool(event.message, { ...event, text: event.text ?? limitTakeover.refusedAs(bot?.modelSelection.instanceId, event) }) });
       if (event.setup && bot) { store.setTaskActivity(bot.id, event.threadId, "dead"); setupRecovery.failed(bot.id, event.threadId); }
       break;
     case "thread.token-usage.updated":
@@ -6795,7 +6795,7 @@ async function beginTurn(
         ...skillsHost.turnSettings(bot, threadId, instance, cwd), ...(inGroup ? groupTurn(toolScope, instance.driverKind) : {}),
         cwd, ...(worksInWorkspace || guestConfined ? {} : { toolResultFolder: messageFileRootsForThread(bot.id, threadId).find((root) => root !== ATTACHMENTS_DIR) }),
         botSettingsFile: botSettingsFile(bot),
-      }, (input) => { conversationCapabilities.sent(asked, threadId); return quickFallback.sendTurn(instance, enginePrestart.note(instance.instanceId, input, personLine && !automated), quickModel ? { model, own: bot.modelSelection, onFallback: () => store.patchMessage(threadId, userMessage.id, { quickModel: undefined }) } : lightPeer.fallback(bot.id, threadId, { instanceId, model })); })), () => companyShutdown || !directTurnClaimExists(bot.id, dispatchClaimId, threadId), async () => {
+      }, (input) => { conversationCapabilities.sent(asked, threadId); return toEngine(() => quickFallback.sendTurn(instance, enginePrestart.note(instance.instanceId, input, personLine && !automated), quickModel ? { model, own: bot.modelSelection, onFallback: () => store.patchMessage(threadId, userMessage.id, { quickModel: undefined }) } : lightPeer.fallback(bot.id, threadId, { instanceId, model }))); })), () => companyShutdown || !directTurnClaimExists(bot.id, dispatchClaimId, threadId), async () => {
         await (runningTurnEngines.get(threadId) ?? instance).adapter.interruptTurn(threadId).catch(() => {});
       });
       if (dispatch.cancelled) {
@@ -8475,7 +8475,7 @@ async function runClaimedGroupMemberTurn(
       config: [roomSystem.stable, cwd, roomSelection, turnApprovalMode, roomToolScope, roomUserMcp, integrations],
       window: roomWindow, tail: roomTail, wrap: (body) => withTurnClock(clock, withRecalled(roomRecalled, roomPick + attachmentsForBox(withAttachmentContents(body, !worksInWorkspace || !can.opensFiles), cwd, { botId: readyBot.id, threadId }) + roomShareNote.text)),
     });
-    providerRefusals.startTurn({ botId: readyBot.id, threadId, generation: internalGeneration, actor: turnActors.turnActorOf(threadId, internalGeneration) ?? undefined }, instance.instanceId); conversationCapabilities.sent(asked, threadId); guardTurnDispatch(roomShareNote.after(instance.adapter.sendTurn({
+    providerRefusals.startTurn({ botId: readyBot.id, threadId, generation: internalGeneration, actor: turnActors.turnActorOf(threadId, internalGeneration) ?? undefined }, instance.instanceId); conversationCapabilities.sent(asked, threadId); guardTurnDispatch(roomShareNote.after(toEngine(() => instance.adapter.sendTurn({
         ...roomSession.send,
         threadId,
         botId: readyBot.id,
@@ -8495,7 +8495,7 @@ async function runClaimedGroupMemberTurn(
         ...(instance.instanceId === roomSelection.instanceId
           ? memberTurnSelection(roomSelection)
           : { model: instance.models.default }),
-      })), () => abandoned || Boolean(isCancelled?.()), async () => {
+      }))), () => abandoned || Boolean(isCancelled?.()), async () => {
         // Stop may have landed before the adapter had a process to interrupt: interrupt again now.
         await instance.adapter.interruptTurn(threadId).catch(() => {});
       })
@@ -9868,6 +9868,9 @@ async function describeInstances() {
 }
 
 let companyShutdown = false;
+/** A stopping server starts no AI: nothing would stop it. The turn stays as running, and the next start takes it up again. */
+const toEngine = <T>(send: () => Promise<T>): Promise<T> => (companyShutdown ? new Promise<T>(() => {}) : send());
+const openWrites = createOpenWrites();
 function detachProvider(instanceId: string): void {
   providerAuthSessions.clearInstance(instanceId);
   bus.detach(instanceId);
@@ -10481,7 +10484,7 @@ const mintTestCapability = async (req: IncomingMessage, res: ServerResponse): Pr
 };
 const toolResults = new ToolResults();
 const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
-  markRequestArrival(); holdBodyDeadline(req, res, BODY_DEADLINE_MS, BODY_BEFORE_SIGN_IN_BYTES);
+  openWrites.track(req.method, res); markRequestArrival(); holdBodyDeadline(req, res, BODY_DEADLINE_MS, BODY_BEFORE_SIGN_IN_BYTES);
   let url: URL;
   try {
     url = new URL(req.url ?? "/", `http://localhost:${PORT}`);
@@ -12578,6 +12581,7 @@ function runtimeHoldsRoot(threadId: string): boolean {
 }
 
 const gracefulShutdown = createGracefulShutdown({
+  last: () => openWrites.answered(),
   cleanup: [
     () => {
       followupsReady = false;
@@ -12603,7 +12607,7 @@ const gracefulShutdown = createGracefulShutdown({
       webhookIngress?.server.close(); webhookIngress?.socketServer?.close(); eventChannels.close();
       tunnelListener?.close();
     },
-    async () => { await registry.disposeAll(); }, () => messengerHost.stop(),
+    async () => { await registry.stopAll(); }, () => messengerHost.stop(),
     async () => { await dataEngine.closeAll().catch((error) => console.warn("data: close failed", error)); },
     async () => {
       const temporaries = [...temporaryBrowserSessions.keys()].map((botId) => forgetTemporaryBrowser(botId));

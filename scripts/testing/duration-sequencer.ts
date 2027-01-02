@@ -80,6 +80,9 @@ export function planShards(keys: readonly string[], weights: ShardWeights, count
   return { shardOf, loads };
 }
 
+/** The slowest first, and those with no recorded time after them in the order they came. */
+export const slowestFirst = <T>(files: readonly T[], seconds: (file: T) => number): T[] => [...files].sort((a, b) => seconds(b) - seconds(a));
+
 export class DurationSequencer extends BaseSequencer {
   override async shard(files: TestSpecification[]): Promise<TestSpecification[]> {
     const { root, shard } = this.ctx.config;
@@ -109,5 +112,14 @@ export class DurationSequencer extends BaseSequencer {
       );
     }
     return mine;
+  }
+
+  // Vitest starts the files it has no time of its own for by their size, so a short file that takes minutes would start
+  // last and run alone after the rest of its shard.
+  override async sort(files: TestSpecification[]): Promise<TestSpecification[]> {
+    const sorted = await super.sort(files), { root } = this.ctx.config;
+    if (!this.ctx.config.shard) return sorted;
+    const weights = uiSmoke() ? JSON.parse(readFileSync(path.join(root, UI_SMOKE_WEIGHTS_FILE), "utf8")) as ShardWeights : loadShardWeights(root);
+    return slowestFirst(sorted, (spec) => weights[weightKey(root, spec.moduleId) ?? ""] ?? 0);
   }
 }

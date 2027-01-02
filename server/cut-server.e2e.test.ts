@@ -102,13 +102,25 @@ describe.skipIf(process.platform === "win32")("a server that stops under a runni
     // One every 40 ms from the signal on: all of the while the engine takes to go.
     const answers = await Promise.all(idle.map(async (bot, n) => {
       await new Promise((resolve) => setTimeout(resolve, n * 40));
-      return (bot.room ? await server!.api("POST", `/api/groups/${bot.id}/messages`, { text: "One more thing.", threadId: bot.threadId }) : await send(bot, "One more thing.")).status;
+      const sent = bot.room ? server!.api("POST", `/api/groups/${bot.id}/messages`, { text: "One more thing.", threadId: bot.threadId }) : send(bot, "One more thing.");
+      // On a slow machine the last ones reach a process that is leaving: a dropped connection is the server gone, never a refusal.
+      return sent.then((answer) => answer.status, async () => {
+        await expect.poll(() => gone(pid), { timeout: hostTimeout(3_000) }).toBe(true);
+        return "gone" as const;
+      });
     }));
-    expect(answers).toEqual(idle.map(() => 202));
+    expect(answers.filter((answer) => answer !== 202 && answer !== "gone")).toEqual([]);
+    expect(answers.slice(0, 10)).toEqual(Array.from({ length: 10 }, () => 202));
     await expect.poll(() => gone(pid), { timeout: hostTimeout(20_000) }).toBe(true);
     expect(readFileSync(server!.logPath, "utf8")).not.toMatch(/statement has been finalized|database is not open/);
     await server!.stop();
     await server!.start();
-    for (const bot of [idle[0]!, idle[1]!, idle.at(-2)!, idle.at(-1)!]) await expect.poll(() => after(bot, "One more thing."), { timeout: hostTimeout(20_000) }).toContain(RESUMED);
-  }, hostTimeout(120_000));
+    // Every one it accepted, and not only some. Thirty turns take about 20 s to be taken up again on a free machine.
+    const waiting = async () => {
+      const left: number[] = [];
+      for (const [n, bot] of idle.entries()) if (answers[n] === 202 && !(await after(bot, "One more thing.")).includes(RESUMED)) left.push(n);
+      return left;
+    };
+    await expect.poll(waiting, { timeout: hostTimeout(60_000), interval: 1_000 }).toEqual([]);
+  }, hostTimeout(180_000));
 });

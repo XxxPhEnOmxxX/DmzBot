@@ -337,7 +337,7 @@ describe("who goes without what is released to them", () => {
   });
 
   it("says the same of a company app a bot does without", async () => {
-    const t = fixture({ choices: { "b-kiwi": { composio: false }, "b-fig": { connectorTools: {} }, "b-twin1": { connectorTools: { gmail: [] } } } });
+    const t = fixture({ choices: { "b-kiwi": { composio: false }, "b-fig": { connectorTools: {} }, "b-twin1": { connectorTools: { gmail: { tools: [] } } } } });
     await expect(t.share.apps()).resolves.toEqual([{ name: "app:gmail", releasedTo: [] }]);
     t.grants.setTargets(appResource("gmail"), ["all"], "cli");
     await expect(t.share.apps()).resolves.toEqual([{ name: "app:gmail", releasedTo: ["all"], except: ["Kiwi", "Fig"] }]);
