@@ -108,6 +108,11 @@ describe("Telegram by the server's routes", () => {
     const had = texts(LIA).length;
     writes(LIA, "what is left?");
     await told(LIA, had, "Two things.");
+    // Start tapped again by someone linked reaches the engine in the server's words.
+    rmSync(server.dumpPath, { force: true });
+    writes(LIA, "/start");
+    await vi.waitFor(() => { expect(prompt(), server.output().slice(-2_000)).toContain(serverLine("en", "server.messengers.startTapped")); }, WAIT);
+    expect(JSON.stringify(JSON.parse(readFileSync(server.dumpPath, "utf8")).prompt)).not.toContain("/start");
   }, 180_000);
 
   it("an invitation past its time links nobody, and a new one does", async () => {

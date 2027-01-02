@@ -9279,6 +9279,7 @@
   "server.messengers.messagesAgain": "Pronto: você pode voltar a receber mensagens por aqui. Para não receber mais, envie PARAR.",
   "server.messengers.stopWasAnswer": "Entendi como a resposta à minha pergunta. Para não receber mais mensagens por aqui, envie PARAR de novo.",
   "server.messengers.someone": "Alguém da equipe",
+  "server.messengers.startTapped": "(Aviso do servidor: a pessoa tocou em Iniciar no Telegram e não pediu nada. Um cumprimento curto basta.)",
   "server.messengers.forwardedText": "Mensagem encaminhada, escrita por outra pessoa:",
   "server.messengers.fileNotAllowed": "(Veio um arquivo pelo canal, {name}, que não foi baixado: este bot não recebe arquivos por ali.)",
   "server.messengers.fileNotSupported": "(Veio um arquivo pelo canal, {name}, de um tipo que não passa por ele.)",
