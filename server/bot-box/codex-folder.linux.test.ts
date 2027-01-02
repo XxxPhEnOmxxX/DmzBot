@@ -1,9 +1,9 @@
 // The Codex folder in a real box, where one can run: Linux with an unprivileged bubblewrap (a Cloud home, CI's Linux
 // runner). The box is built by BoxRunner.wrap, as the server builds every bot process's. Elsewhere the suite skips.
 import { spawnSync } from "node:child_process";
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { audienceHome, homedSpawn } from "../engine-homes/layout.ts";
@@ -126,6 +126,29 @@ describe.skipIf(!available)(`the Codex folder in a real box (${available ? "bubb
       const other = { env: { HOME: homed.home }, home: homed.home, engine: "claudeAgent" };
       expect(run([takeOver(codex), takeOver(parent)].join("\n"), other)).toBe(untouched + untouched);
       expect(isFolder(codex)).toBe(true);
+    }, 60_000);
+
+    // The box names its folders from outside, where a link would lead out of this home.
+    it.each(["the Codex home", ".dmz-folders"])("never opens the folder behind a link a turn left at the name of %s", (which) => {
+      const { home, dataDir, outside, run } = server();
+      const homed = audience(dataDir, home, { CODEX_HOME: join(dataDir, "engine-accounts", "fake", "codex") });
+      const codex = homed.env.CODEX_HOME!, named = which === ".dmz-folders" ? dirname(codex) : codex;
+      const behind = which === ".dmz-folders" ? join(outside, basename(codex)) : outside;
+      put(join(behind, "history.jsonl"), "outside");
+      rmSync(named, { recursive: true });
+      symlinkSync(outside, named);
+      expect(run(`cat "${codex}/history.jsonl" 2>/dev/null || echo UNSEEN; (echo planted > "${codex}/planted") 2>/dev/null; true`, { env: homed.env, home: homed.home })).toBe("UNSEEN\n");
+      expect(existsSync(join(behind, "planted"))).toBe(false);
+    }, 60_000);
+
+    it("never opens the data folder behind a link a turn left there", () => {
+      const { home, dataDir, run } = server();
+      const homed = audience(dataDir, home, { CODEX_HOME: join(dataDir, "engine-accounts", "fake", "codex") });
+      const codex = homed.env.CODEX_HOME!;
+      put(join(dataDir, "messages.db"), "every conversation");
+      rmSync(codex, { recursive: true });
+      symlinkSync(relative(dirname(codex), dataDir), codex);
+      expect(run(`cat "${codex}/messages.db" "${dataDir}/messages.db" 2>/dev/null || echo UNSEEN`, { env: homed.env, home: homed.home })).toBe("UNSEEN\n");
     }, 60_000);
   });
 
