@@ -246,7 +246,7 @@ export interface MessengerCode { id: string; code: string; link: string | null; 
 /** As `GET /api/messengers/kinds` answers, of what a screen uses. */
 export interface MessengerKindView {
   kind: string;
-  fields: readonly { name: string; secret: boolean; optional?: true; limit?: { usual: number; least: number; looser: "under" | "over" } }[];
+  fields: readonly { name: string; secret: boolean; optional?: true; forgotten?: true; limit?: { usual: number; least: number; looser: "under" | "over" } }[];
   simulated: boolean;
   /** Whoever connects accepts, each time, a risk the service puts on the account. */
   risky?: true;

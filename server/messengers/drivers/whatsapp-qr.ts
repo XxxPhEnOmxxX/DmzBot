@@ -251,7 +251,7 @@ export function createWhatsAppQr({ thread, unopenedMs, speed, settleMs = SETTLE_
   return {
     kind: KIND,
     can,
-    setup: [{ name: "phone", secret: true, optional: true }, ...LIMITS], risky: true,
+    setup: [{ name: "phone", secret: true, optional: true, forgotten: true }, ...LIMITS], risky: true,
     // Security: whether one id is the same person to two numbers is not documented, so no link counts on it.
     identitySpace: ({ id }) => `${KIND}/${id}`,
     link: ({ address }, text) => (address ? `https://wa.me/${address}?text=${encodeURIComponent(text)}` : null),
