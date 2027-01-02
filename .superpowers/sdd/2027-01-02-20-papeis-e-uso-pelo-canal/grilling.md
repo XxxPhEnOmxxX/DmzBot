@@ -36,13 +36,19 @@
 | Q126 | Cada pessoa usa web e canal, só web ou só canal. O padrão vem do perfil. No só canal, o bot pessoal nasce no cadastro. |
 | Q127 | Sem web, a identidade se prova por convite de uso único, de 24 horas, enviado pelo canal. Número igual ao cadastrado vincula; outro ou ausente pede o sim do administrador. A administração pode exigir também validação por e-mail. |
 | Q128 | No modo só canal, o e-mail é opcional; identificam nome e matrícula. |
-| Q129 | O que é sensível pelo canal é configurável, com links seguros e efêmeros para guardar credenciais no cofre pessoal e aprovar decisões. Detalhes em aberto. |
+| Q129 | O que é sensível pelo canal é configurável, com links seguros e efêmeros. |
+| Q130 | O link abre uma ação só: guardar senha ou chave no cofre pessoal, ou conectar uma conta própria. Nunca mostra o que está guardado, e o bot só recebe “feito”. **Aprovar ou recusar por link, ainda não:** fica no canal. |
+| Q131 | PIN pessoal, trocável por código por e-mail ou somado a ele, a critério da administração. Cinco erros cancelam o link e ficam só na Auditoria, sem aviso a ninguém. Não pode atrapalhar o uso prático (Q135). |
+| Q132 | 10 minutos, ajustável de 5 a 60; um uso; só em conversa direta; abrir a página não conclui nada. |
+| Q133 | Aprovação pelo canal é em linguagem natural, conversando com o bot. Substitui o código curto da 2027-01-02-14. Por tipo de ação, a administração escolhe web ou conversa; de fábrica, web. |
+| Q134 | Papéis na fase 3, antes da 02. Nó Humano configurável, autonomia do responsável, modo só canal e links na fase 5, com a 14. |
 
-**Citações** (2027-01-02): “Q109 sim e sobre o membro vão ter 2 opções dele realizar esse uso que será via web ou via os canais de interação”; “q110 O bot pessoal não pode criar bots más devemos dar o poder dele criar sub agentes nas tarefas inclusive esse tipo de permissão seria concedida por meio de conexão no studio”; “Q114 inclusive um resposável pelo setor devemos também ter a possibilidade de configurar a autonomia”; “Q120 deve dar sim isso é definido pelo administrador”; “restante todas recomendações”; “Q127 sim e podemos utilizar email também como validação opcional pela administração”; “Q129 […] eu quero que isso seja configurável inclusive por exemplo para o vault pessoal da pessoa poderiamos criar links seguros efêmeros”; “Restante todas recomendações”.
+**Citações** (2027-01-02): “Q109 sim e sobre o membro vão ter 2 opções dele realizar esse uso que será via web ou via os canais de interação”; “q110 O bot pessoal não pode criar bots más devemos dar o poder dele criar sub agentes nas tarefas inclusive esse tipo de permissão seria concedida por meio de conexão no studio”; “Q114 inclusive um resposável pelo setor devemos também ter a possibilidade de configurar a autonomia”; “Q120 deve dar sim isso é definido pelo administrador”; “restante todas recomendações”; “Q127 sim e podemos utilizar email também como validação opcional pela administração”; “Q129 […] eu quero que isso seja configurável inclusive por exemplo para o vault pessoal da pessoa poderiamos criar links seguros efêmeros”; “Restante todas recomendações”; “Q130 aprovação e recusa de decisão ainda não isso podemos deixar no canal”; “Q131 não precisa avisar a administração isso pode ficar na auditoria registrado somente, vamos ver uma forma de não prejudicarmos a experiência de uso pratico”; “Q133 quando não for escolhido o link seguro, deve disponibilizar a possibilidade de aprovação pratica com liguagem natural interagindo com o bot”; “Restante as recomendações”.
 
 ## Em aberto
 
-Q130 a Q134: o que o link abre, como confirma a identidade, validade, onde cada ação sensível se aprova e em que fase entra.
+- Q135: como o PIN não atrapalha o uso (aparelho lembrado).
+- Q136: o padrão de quem usa só o canal e as proteções da aprovação em linguagem natural.
 
 ## Muda regra vigente
 
