@@ -19,8 +19,6 @@ export interface RouteEntry {
   methods: readonly Method[];
   path: string;
   rule: RouteRule;
-  /** Asked for besides `rule`: who passes holds both. */
-  also?: Permission;
   why?: string;
   /** The bot's owner, or the room's creator, passes too without the permission (server/host/bot-owner-gate.ts, which
    * refuses everyone else). */
@@ -385,8 +383,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("routines.create", "/api/routines/*", ALL, "a routine runs on its own, so making and changing one is its own permission"),
   need("connections.own", "/api/team/my-connections/*", ALL, "a person's own sign-ins to apps and servers"),
   need("connections.own", "/api/github/sign-in/*", ALL, "a person's own sign-in to GitHub"),
-  // Security: until each person's sign-in to a provider is kept apart, this one writes what the server's owner uses (Q367).
-  { ...need("connections.own", "/api/instances/:id/own-auth/*", ALL, "a person's own sign-in to a provider"), also: "bots.manage" },
   need("webhooks.create", "/api/webhooks/*", ALL, "a webhook is a way in from outside"),
   need("webhooks.create", "/api/event-channels/*", ALL, "an entry channel is a way in from outside"),
   need("webhooks.create", "/api/app-triggers/*", ALL, "an app event that starts a conversation"),

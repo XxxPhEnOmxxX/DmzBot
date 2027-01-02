@@ -52,9 +52,7 @@ function accountFolders(entry: InstanceConfig | undefined): string[] {
   return [configDir, ...Object.values(entry?.environment ?? {})].filter((value): value is string => typeof value === "string" && isAbsolute(value));
 }
 
-/** An engine account on a Team Cloud is the team's unless its folder sits in someone's engine home or person folder. A Claude
- * subscription sign-in is each person's own in their engine home (engine-homes/own-sign-ins.ts); what the account reports
- * from the server's own HOME is nobody's. */
+/** An engine account is the installation's unless its folder sits in someone's engine home or person folder. */
 export function accountReadableFrom(entry: InstanceConfig | undefined, turn: Audience, dataDir: string): boolean {
   const homes = engineHomesRoot(dataDir), people = join(dataDir, "people");
   return accountFolders(entry).every((folder) => {

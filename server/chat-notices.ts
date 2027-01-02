@@ -162,8 +162,6 @@ export const CHAT_NOTICE = {
   "chat.notice.tokenRefusedStuck": "The provider refused the token of {engine}. Replace it in Settings → AI to keep using it. Until then {bots} can't run: they have no backup.",
   "chat.notice.tokenRefusedStuckMore": "The provider refused the token of {engine}. Replace it in Settings → AI to keep using it. Until then {bots} and {count} more can't run: they have no backup.",
   "chat.notice.engineTokenRefused": "The provider refused the token of {name}. Replace it in Settings → AI.",
-  "chat.notice.engineOwnSignIn": "{name} runs on each person's own Claude subscription here. Sign in with your own Claude account in Settings → AI, or ask an admin to connect a Claude API key.",
-  "chat.notice.engineOwnSignInShared": "Team chats can't use a personal Claude plan. Add a Claude API key for the team, or chat with this bot privately.",
   "chat.notice.failoverSignedInAgain": "{engine} is signed in again, so this conversation is back on {engine}.",
   "chat.notice.failoverSignedOut": "{from} is signed out, so {to} took over.",
   "chat.notice.signedInAgain": "{engine} is signed in again.",

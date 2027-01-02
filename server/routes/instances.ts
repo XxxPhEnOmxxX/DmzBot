@@ -56,7 +56,6 @@ import type { SessionDirectory } from "../identity/session-record.ts";
 import type { Store } from "../store.ts";
 import type { BusyFlag, ConfigStatus } from "./config.ts";
 import { forgetProviderCredentials, providerCredentialRoute, withProviderCredentials, type ProviderCredentialDeps } from "./provider-credentials.ts";
-import { ownSignInRoute, withOwnStatus, type OwnSignInRouteDeps } from "./own-sign-in.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import { lightModelRefusals } from "../host/light-model-refusals.ts";
 import { closeConsultThreads } from "../host/consult-thread.ts";
@@ -86,8 +85,6 @@ export interface InstanceRouteDeps {
   endpointModelsReadable?(config: { url: string; key: string; catalog?: unknown }): Promise<boolean>;
   /** The providers' declarations and keys (provider-credentials.ts); without it those routes are not there. */
   providerCredentials?: ProviderCredentialDeps;
-  /** On a Team Cloud: a Claude subscription sign-in is each person's own (own-sign-in.ts). */
-  ownSignIns?: OwnSignInRouteDeps;
   /** The bots' sandbox is required here and did not start, so no engine can start a bot (bot-box/box.ts); replaced in tests. */
   boxRefusing?(): boolean;
   /** Whether the bots run in the sandbox here, where a sign-in only its program renews is off (boxed-sign-in.ts). */
@@ -118,7 +115,6 @@ function withLightModel(described: unknown, configs: InstanceConfigMap): unknown
 function memberInstances(described: unknown): unknown[] {
   return (Array.isArray(described) ? described as Array<Record<string, any>> : []).map((instance) => ({
     instanceId: instance.instanceId, driverKind: instance.driverKind, displayName: instance.displayName, readOnly: true,
-    ...(instance.ownSignIn ? { ownSignIn: true, ...(instance.authentication ? { authentication: instance.authentication } : {}) } : {}),
     ...(instance.icon ? { icon: instance.icon } : {}), ...(instance.access ? { access: instance.access } : {}),
     models: instance.models, ...(instance.lightModel ? { lightModel: instance.lightModel } : {}), ...(instance.capabilities ? { capabilities: instance.capabilities } : {}),
     snapshot: { state: instance.snapshot?.state, ...(instance.snapshot?.busy ? { busy: true } : {}), ...(typeof instance.snapshot?.authenticated === "boolean" ? { authenticated: instance.snapshot.authenticated } : {}) },
@@ -187,13 +183,13 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
     if (method === "GET" && path === "/api/instances/in-use") return json(res, 200, { inUse: Object.fromEntries(usesFor(auth)) });
     if (method === "GET" && path === "/api/instances") {
       // A member reads what picking a model and steering a turn need; a rescan and a fresh read stay the admin's.
-      if (auth.kind === "session" && !may(auth, "providers.manage")) return json(res, 200, { instances: memberInstances(await withOwnStatus(await describeInstances(), { auth }, deps.ownSignIns)), claudeSignIn: CLAUDE_SIGN_IN });
+      if (auth.kind === "session" && !may(auth, "providers.manage")) return json(res, 200, { instances: memberInstances(await describeInstances()), claudeSignIn: CLAUDE_SIGN_IN });
       // Rescan PATH: Windows never pushes PATH changes into a live process, so a CLI installed since launch stays invisible.
       resetPathCache();
       if (url.searchParams.get("fresh") === "1") registry.forgetSnapshots();
       // Whatever this download brings shows on the next open; the answer does not wait for it.
       void modelManifest().refreshOnDemand().catch(() => {});
-      const instances = await withOwnStatus(await describeInstances(), { auth }, deps.ownSignIns);
+      const instances = await describeInstances();
       // With no Codex engine listed there is no card to carry it: what is pending is said all the same.
       const listed = Array.isArray(instances) && instances.some((one) => (one as { driverKind?: string }).driverKind === "codex");
       // Paths of this server's disk: only for who may configure providers, and only here.
@@ -397,9 +393,6 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       } finally { providerConfigBusy.set(false); }
     }
 
-    const own = await ownSignInRoute(ctx, deps.ownSignIns, { sessions, providerAuthSessions, forgetSnapshots: () => registry.forgetSnapshots(),
-      instances: async () => { const seen = await withOwnStatus(await describeInstances(), { auth }, deps.ownSignIns); return auth.kind === "session" && !may(auth, "providers.manage") ? memberInstances(seen) : seen; } });
-    if (own !== PASS) return own;
     const signInOwner = () => auth.kind === "session" ? auth.session.id : "no-session";
     const authStatus = /^\/api\/instances\/([\w.-]+)\/auth\/status$/.exec(path);
     if (method === "GET" && authStatus) {

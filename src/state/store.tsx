@@ -434,7 +434,7 @@ export interface InstanceInfo extends InstanceEndpointInfo {
   driverKind: string;
   displayName: string;
   icon?: import("../../shared/provider-icon").ProviderIcon; /** An OpenAI-compatible server recognised as Ollama. */ serverKind?: "ollama";
-  readOnly?: boolean; /** On a Team Cloud: a Claude subscription account each person signs in to with their own (`own-auth`). */ ownSignIn?: boolean;
+  readOnly?: boolean;
   trialCredit?: "active" | "used_up" | "ended";
   /** On one Codex engine: deleted conversations whose words the server could not erase from Codex's databases yet. */
   unerasedConversations?: number;

@@ -39,8 +39,6 @@ describe("which way a viewer signs Claude in", () => {
     expect(claudeSignInOffered(claude(), "terminal")).toBe(true);
     expect(claudeSignInOffered(claude(), "in-app")).toBe(false);
     expect(claudeSignInOffered(claude({ authentication: { method: "paste-code" } }), "in-app")).toBe(true);
-    expect(claudeSignInOffered(claude({ ownSignIn: true, readOnly: true }), "terminal")).toBe(false);
-    expect(claudeSignInOffered(claude({ ownSignIn: true, readOnly: true, authentication: { method: "paste-code" } }), "terminal")).toBe(true);
     for (const extra of [{ access: "api" }, { access: "custom" }, { readOnly: true }, { driverKind: "codex" }] as const) {
       expect(claudeSignInOffered(claude(extra), "terminal")).toBe(false);
     }

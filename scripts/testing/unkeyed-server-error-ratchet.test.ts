@@ -83,7 +83,6 @@ const UNKEYED: Record<string, number> = {
   "server/routes/notifications.ts": 1,
   "server/routes/org.ts": 3,
   "server/routes/own-mcp-http.ts": 2,
-  "server/routes/own-sign-in.ts": 4,
   "server/routes/pinned-client-thread.ts": 1,
   "server/routes/postiz.ts": 4,
   "server/routes/provider-credentials.ts": 11,
