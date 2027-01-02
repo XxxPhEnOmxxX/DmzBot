@@ -24,6 +24,8 @@ export interface InboxItem {
   answers?: Array<{ by: "person" | "assistant"; text: string; at: number }>;
   /** Why it is here, when the line itself can't tell: a mention, a reply to the person, a share, or a bot's question. */
   reason?: InboxSaidReason;
+  /** The id of the channel a notice says to connect again. */
+  channel?: string;
 }
 
 /** A task's fields on a team's server when it is a person's inbox, sent to that person alone. */
@@ -61,6 +63,7 @@ export interface InboxRow {
   replies?: true;
   answers?: InboxItem["answers"];
   reason?: InboxItem["reason"];
+  channel?: InboxItem["channel"];
   /** A reply to it is posted in this room thread (its title), as the person's own line there. */
   replyIn?: string;
   /** It came from a room thread the person cannot post in: a reply reaches only whoever sent it. */

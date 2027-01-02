@@ -10,7 +10,7 @@ const ROOT = new URL("../", import.meta.url);
 const SHOWN = new Set(["aria-label", "title", "placeholder", "alt", "label"]);
 const WORDS = /[A-Za-z]{2,}[,.:;!?'’)]*\s+[(“"]?[A-Za-z]{2,}/;
 const ALLOWED = new Set([
-  "pnpm dev:server", "claude auth login", "opencode auth login", "offline_access api://my-app/mcp.read",
+  "pnpm dev:server", "claude auth login", "claude setup-token", "opencode auth login", "offline_access api://my-app/mcp.read",
   "Gemini 3.8 Flash-Lite TTS", "Gemini 3.8 Flash TTS", "push, workflow_run", "X-Event: value",
 ]);
 

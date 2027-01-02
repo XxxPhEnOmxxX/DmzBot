@@ -17,8 +17,8 @@ const BUTTON = "ui-button ui-button-sm touch:min-h-11";
 
 /** A person's own accounts on the channels: asking for a code, and the yes or no to who sent one. `channel`: of that one alone.
  * `embedded`: inside something else, where it takes no room while there is nothing to offer. `pendingOnly`: what is linked
- * is listed by who holds this, and only what still waits is offered. */
-export function LinkMine({ channel, embedded, pendingOnly }: { channel?: string; embedded?: boolean; pendingOnly?: boolean }) {
+ * is listed by who holds this, and only what still waits is offered. `onLinked`: a yes linked an account. */
+export function LinkMine({ channel, embedded, pendingOnly, onLinked }: { channel?: string; embedded?: boolean; pendingOnly?: boolean; onLinked?: () => void }) {
   const { ask, dialog } = useReauth();
   const [mine, setMine] = useState<Mine | null>(null), [failed, setFailed] = useState(false), [refused, setRefused] = useState<string | null>(null);
   const [issued, setIssued] = useState<MessengerCode | null>(null), [proving, setProving] = useState<string | null>(null), [emailCode, setEmailCode] = useState("");
@@ -58,7 +58,7 @@ export function LinkMine({ channel, embedded, pendingOnly }: { channel?: string;
   }
   const confirm = (id: string) => act(
     () => identityPost(`${BASE}/codes/${id}/confirm`, proving === id ? { emailCode: emailCode.trim() } : {}),
-    () => { setProving(null); setEmailCode(""); },
+    () => { setProving(null); setEmailCode(""); onLinked?.(); },
     (refusal) => {
       if (refusal.errorKey !== "serverError.messengers.emailFirst") return false;
       setProving(id); setEmailCode("");

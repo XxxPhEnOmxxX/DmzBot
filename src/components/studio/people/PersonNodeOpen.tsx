@@ -30,5 +30,5 @@ export function PersonNodeOpen({ node, view }: { node: string; view: StudioView 
     dispatch({ type: "toggleAppSettings", open: true, section: "people" });
   };
   return <PersonOpen note={note} items={view.items.filter((one) => one.holder === node && one.family === PERSON_CHANNEL)} self={self} advanced={advanced}
-    invite={invite} people={people} person={key} mine={self ? <LinkMine embedded pendingOnly /> : undefined} onOpenPeople={openPeople} />;
+    invite={invite} people={people} person={key} mine={self ? (onLinked) => <LinkMine embedded pendingOnly onLinked={onLinked} /> : undefined} onOpenPeople={openPeople} />;
 }

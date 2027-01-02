@@ -90,6 +90,7 @@ import { createMessengerReply, type EndedAnswer, outFiles, type SettledReply } f
 import { createOwnStart, type OwnDemands } from "./messenger-own-start.ts";
 import { createMessengerStarts } from "./messenger-starts.ts";
 import { personOperator } from "../../shared/bot-operators.ts";
+import { MESSENGER_KIND } from "../../shared/messengers.ts";
 import { byPhoneOf, finderOf } from "../messengers/finder.ts";
 import { createOrderHost, type OrderHostDeps } from "./messenger-order-host.ts";
 import { createMatters } from "../messengers/matters.ts";
@@ -440,6 +441,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     },
     waits: (conversation, bot) => notices.work(conversation, bot, "waits"), failed: (conversation, bot) => notices.work(conversation, bot, "failed"),
     language: deps.threadLanguage, files: media.take, drop: media.drop,
+    startButton: (channel) => messengers.channel(channel)?.kind === MESSENGER_KIND.telegram,
     still: (item) => linkOf(item)?.id === item.link && ("person" in item.who ? uses(item.who.person, item.bot) : strangers.takes(item.link) || matter.by(item.conversation, item.bot, item.link) !== null),
   });
   const groupTurns = createGroupTurns({

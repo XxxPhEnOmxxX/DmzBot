@@ -64,6 +64,23 @@ describe("a person's node opened on the map", () => {
     expect(gets).not.toContain("/api/messengers");
   });
 
+  it("lists an account in the reader's channels as soon as they confirm it, without a reload", async () => {
+    viewer("k-lia");
+    let linked = false;
+    vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
+      if (init?.method === "POST") linked = true;
+      const code = { id: "c1", channel: "tg", kind: "telegram", name: "Front desk", at: 1, until: Date.now() + 600_000, how: "code", from: { name: "Lia F.", phoneEnd: null } };
+      const body = path === "/api/me/messengers"
+        ? { linked: linked ? [{ id: "l1", name: "Lia F.", channels: ["Front desk"] }] : [], codes: linked ? [] : [code], channels: [{ id: "tg", name: "Front desk", kind: "telegram", linked }] }
+        : { ok: true };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+    await draw();
+    expect(names()).not.toContain("Undo the link of Lia F.");
+    await press("Confirm");
+    expect(names()).toContain("Undo the link of Lia F.");
+  });
+
   it("reads the account only for who administers people", async () => {
     await draw();
     expect(gets).not.toContain("/api/identity/people");

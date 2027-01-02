@@ -37,6 +37,12 @@ it("releases a server and opens an address only after the person answers their c
     const listed = (await tool({ action: "list" }, 200)).text as string;
     expect(listed).toContain('"releasedTo":[]');
     expect(listed).toContain('bots ["group:<name>"]. Groups: Sales');
+    // Released to every bot and left out by one: neither the list nor a release says that one has it.
+    await api("PUT", "/api/resource-grants/mcp/notes", { scope: "all" });
+    await api("PATCH", `/api/bots/${marketing.id}`, { mcpServers: [] });
+    expect((await tool({ action: "list" }, 200)).text).toContain('"releasedTo":["all"],"except":["Marketing"]');
+    expect((await tool({ action: "release", name: "notes", bots: ["Marketing"] }, 200)).text).toBe("Nothing changed: notes is already released there. It is left out by Marketing, so its tools don't reach that bot.");
+    await api("PUT", "/api/resource-grants/mcp/notes", { scope: "none" });
     await tool({ action: "release", name: "notes", bots: ["Iris", "group:Sales"] }, 202);
     await tool({ action: "release_address", address: "http://10.20.30.40:8000" }, 202);
     expect((await api("GET", "/api/resource-grants")).grants).toEqual({});

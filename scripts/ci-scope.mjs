@@ -49,6 +49,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/stored-limits.e2e.test.ts",
   "server/identity/team-setup-connections.e2e.test.ts",
   "server/identity/create-closed.e2e.test.ts",
+  "server/messenger-answer-ended.e2e.test.ts",
   "server/messenger-group-forget.e2e.test.ts",
   "server/messenger-group-proof.e2e.test.ts",
   "server/messenger-telegram-groups-off.e2e.test.ts",
@@ -491,7 +492,7 @@ export const JOB_TESTS = {
   "behavior-evals": ["evals/"],
   // The suites that need a real bubblewrap box, which the vitest shards have no bwrap for and skip.
   "bot-box": [
-    "server/bot-box/server-mode-box.linux.test.ts", "server/bot-box/command-line-paths.linux.test.ts", "server/bot-box/hardlink.linux.test.ts", "server/bot-box/turn-bearer.linux.test.ts",
+    "server/bot-box/server-mode-box.linux.test.ts", "server/bot-box/command-line-paths.linux.test.ts", "server/bot-box/hardlink.linux.test.ts", "server/bot-box/codex-folder.linux.test.ts", "server/bot-box/turn-bearer.linux.test.ts",
     "server/bot-box/retained-upload.linux.test.ts", "server/bot-box/self-check.linux.test.ts", "server/bot-box/sign-in-masks.linux.test.ts",
     "server/bot-box/tool-caches.linux.test.ts", "server/browser/chrome/launch.linux.test.ts", "server/bot-box/credential-ratchet.linux.test.ts",
     "server/bot-box/fixed-blocks.linux.test.ts", "server/bot-box/proxy-tools.linux.test.ts", "server/bot-box/node-proxy.linux.test.ts", "server/drivers/claude-keepwarm-box.linux.test.ts", "server/box-attachments.linux.test.ts",

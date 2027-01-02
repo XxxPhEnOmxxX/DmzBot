@@ -91,6 +91,7 @@ const SITES: Readonly<Record<string, readonly Site[]>> = {
   "server/drivers/antigravity-runtime.ts": [{ calls: { execFile: 1 }, held: "server", why: "Antigravity's --version" }],
   "server/drivers/chat-mcp-tools.ts": [{ calls: { spawnCli: 1 }, held: "bot", why: "the MCP servers of the providers by API" }],
   "server/drivers/claude-login-auth.ts": [{ calls: { spawnCli: 3 }, held: "server", why: "Claude's sign-in" }],
+  "server/drivers/claude-setup-token.ts": [{ calls: { spawnCli: 1 }, held: "server", why: "a person's sign-in that makes Claude's one-year token, in a throwaway home" }],
   "server/drivers/claude-sdk.ts": [{ calls: { spawnCli: 1 }, held: "bot", why: "Claude: the turn, the keep-warm fork and the background call" }],
   "server/drivers/claude-sign-in.ts": [{ calls: { spawn: 1, spawnSync: 1 }, held: "server", why: "opens the sign-in page" }],
   "server/drivers/codex-catalog.ts": [{ calls: { spawnCli: 1 }, held: "server", why: "Codex's catalog, no conversation" }],

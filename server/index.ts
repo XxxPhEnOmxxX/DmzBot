@@ -1,6 +1,7 @@
 import "./printed-output-on.ts"; import { classifyCompletion } from "./host/turn-completion.ts";
 import { errorReply } from "./host/error-reply.ts";
 import { startFailureText } from "./start-failure-text.ts";
+import { warnIfRunningAsRoot } from "./root-warning.ts";
 import { reserveGmailDrafts } from "./gmail-draft-policy.ts"; import { createDraftGuard, createEmailDraftRoutes, draftIdsIn, showDraftAnswer } from "./email-draft-card.ts"; import { createDraftBlockRoutes } from "./draft-block.ts"; import { createDraftConnection } from "./host/email-draft-host.ts";
 import { createGmailDrafts } from "./host/gmail-drafts.ts"; import { endParkedRoot } from "./host/computer-park.ts";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
@@ -5365,7 +5366,7 @@ bus.subscribe((event: RuntimeEvent) => {
         break;
       }
       logFailedTurn(event); landParkedFiles(); // above the failure row, which stays the last, retryable line
-      pushMessage({ role: "bot", kind: "activity", tool: failedTurnTool(event.message, event) });
+      pushMessage({ role: "bot", kind: "activity", tool: failedTurnTool(event.message, { ...event, text: event.text ?? limitTakeover.refusedAs(bot?.modelSelection.instanceId, event) }) });
       if (event.setup && bot) { store.setTaskActivity(bot.id, event.threadId, "dead"); setupRecovery.failed(bot.id, event.threadId); }
       break;
     case "thread.token-usage.updated":
@@ -12524,7 +12525,7 @@ restoreChannelMessages();
 store.onChange((change) => { if (change.type === "bot.deleted") botHolds.forget(change.botId); });
 raiseListenFailure(server); server.listen(PORT, listenHost(server), async () => {
 
-  dataQuota?.start(); backupAlert.start(); startDataSnapshots({ engine: dataEngine, dataDir: DATA_DIR }); console.log(`dmzbot server on http://127.0.0.1:${PORT}`); publishListenUrl(server, DATA_DIR); launchListening(); startThreadRows(); // thread rows (registry-dual.ts): after listening, never on the way to it
+  dataQuota?.start(); backupAlert.start(); startDataSnapshots({ engine: dataEngine, dataDir: DATA_DIR }); console.log(`dmzbot server on http://127.0.0.1:${PORT}`); warnIfRunningAsRoot(); publishListenUrl(server, DATA_DIR); launchListening(); startThreadRows(); // thread rows (registry-dual.ts): after listening, never on the way to it
   personWaits.boot(); capabilityUsage.loadCapabilityUsage(); handoffRequests.boot(); browserSweep.start(); appTriggers.start();
   void afterFirstEngineRead().then(() => { if (builtInBrowserEnabled(cfg)) chromeLauncher.start(); checkpointSeeds.start(); });
   followupsReady = true; agentDenials.flushAll(); afterLaunchSettles(() => engineUpdates.start()); void mandateWait.sweep();

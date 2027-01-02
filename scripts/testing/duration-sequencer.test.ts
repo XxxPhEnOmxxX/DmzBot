@@ -192,6 +192,15 @@ describe("the renderer smoke's parts", () => {
   });
 });
 
+describe("the order within a shard", () => {
+  it("starts the slowest first, and leaves those with no recorded time in the order they came", async () => {
+    const [slowest, next] = Object.entries(WEIGHTS).sort(([, a], [, b]) => b - a).map(([file]) => file);
+    const came = ["server/none-b.test.ts", next!, "server/none-a.test.ts", slowest!];
+    vi.spyOn(BaseSequencer.prototype, "sort").mockImplementation(async (files) => files);
+    expect((await new DurationSequencer(context(1, 2)).sort(specs(came))).map(keyOf)).toEqual([slowest, next, "server/none-b.test.ts", "server/none-a.test.ts"]);
+  });
+});
+
 describe("update-shard-weights", () => {
   it("weighs a renderer smoke file by its slowest run, and only the files of that job", () => {
     const [first, second] = JOB_TESTS["ui-smoke"];

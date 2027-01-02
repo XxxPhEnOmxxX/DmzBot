@@ -288,6 +288,7 @@ A linha nova só abre depois de a antiga estar encerrada, então nunca há duas 
 | áudio sem `ptt` | `audio` |
 | documento, vídeo, vídeo redondo | `document` |
 | álbum | `album` |
+| imagem, vídeo ou documento sem marca de álbum | `joins`: em conversa direta, o núcleo espera 1,5 s pelos próximos arquivos; não vale em grupos (2027-01-01-21) |
 | resposta a outra | `replyTo` |
 | marca ou contagem de encaminhamento, ou vinda de canal | `forwarded: true` |
 | edição | `edit`, com id feito da mensagem e da hora da edição |
