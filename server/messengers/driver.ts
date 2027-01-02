@@ -223,6 +223,8 @@ export type Incoming = Envelope & (
     media?: readonly IncomingMedia[];
     /** The same in each message of one album. */
     album?: string;
+    /** A file that may have been sent together with others, where the service does not always say so. */
+    joins?: true;
     /** The id of the message it answers. */
     replyTo?: string;
     /** The choice tapped, as it was sent in `Outgoing.choices`. */
