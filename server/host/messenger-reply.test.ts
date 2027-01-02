@@ -19,7 +19,7 @@ const far = (id: string, key = KEY, more: Partial<Message> = {}) => line(id, { r
 const web = (id: string) => line(id, { role: "user", sendId: "web-0123456789abcdef", sender: { name: "Ana", id: ANA } });
 const last = (id: string, more: Partial<Message> = {}) => line(id, { turnId: "t", turnTerminal: true, ...more });
 
-let quotes: string | undefined;
+let quotes: string | undefined, replied: [string, number][] = [];
 let clock = 0, undone = false, since: number[] = [], path: Message[], out: OutItem[], finished: unknown[][], owner: string | undefined, told: string[], toldOf: (string | null | undefined)[], sent: string[], contact = false;
 const deps = (): MessengerReplyDeps => ({
   store: { activePath: () => path },
@@ -29,6 +29,7 @@ const deps = (): MessengerReplyDeps => ({
   now: () => clock, contact: () => contact, ownerOf: () => owner, undone: () => undone, finished: (...one) => { finished.push(one); },
   alreadyOut: (_thread, message) => sent.includes(message),
   saidSince: (conversation, at) => conversation === "talk" && since.some((one) => one >= at),
+  repliedSince: (conversation, at) => replied.some(([there, when]) => there === conversation && when >= at),
   file: (at) => (at === "/gone" ? null : { ref: at.slice(1), bytes: 7 }),
   enqueue: (item) => { out.push(item); return "id"; },
   say: (conversation, bot, what, answering) => { told.push(`${conversation} ${bot} ${what}`); toldOf.push(answering); },
@@ -39,7 +40,7 @@ const settle = (more: Partial<SettledReply> = {}) => make().turnSettled({ ...tur
 const failed = (more: object = {}) => ({ ending: { stop: undefined, cause: "Error: secret path /x", interrupted: false, ...more } });
 
 beforeEach(() => {
-  clock = 0; quotes = undefined; undone = false; since = []; path = []; out = []; told = []; toldOf = []; sent = []; contact = false; finished = []; owner = "bot"; });
+  clock = 0; quotes = undefined; replied = []; undone = false; since = []; path = []; out = []; told = []; toldOf = []; sent = []; contact = false; finished = []; owner = "bot"; });
 
 it("work handed on is undone when a part failed or was stopped, unless the same bot did it later", () => {
   const work = (...all: [string, "failed" | "cancelled" | "completed" | "running", ("none" | "resume")?][]) => undoneAmong(all.map(([botId, status, reply = "resume"]) => ({ botId, status, reply })));
@@ -288,13 +289,13 @@ describe("the answer of a turn", () => {
     expect(out).toEqual([{ conversation: "talk", purpose: "reply", bot: "bot", person: "ana", answering: KEY, text: "Done.", from: { thread: "main", message: "Done." } }]);
   });
 
-  it("stays on the web when the last message read was written there, and follows one that came by another channel", () => {
+  it("stays on the web when the last message read was written there, and follows one that came by another channel, to both (2027-01-02-16)", () => {
     path = [far("q"), web("w"), last("Done.")];
     settle();
     expect(out).toEqual([]);
     path = [far("q"), far("q2", OTHER, { steered: true }), last("Done."), web("after")];
     settle();
-    expect(out.map(({ conversation }) => conversation)).toEqual(["elsewhere"]);
+    expect(out.map(({ conversation }) => conversation)).toEqual(["elsewhere", "talk"]);
   });
 
   it("is not another bot's, nor for a key nobody can place, nor for someone unknown", () => {
@@ -399,6 +400,51 @@ describe("an answer finished while a newer message waits (2027-01-01-17)", () =>
   it("is nothing while the turn has said nothing since the one before", () => {
     path = [far("q"), story({ answerEnded: true }), far("q2", KEY, { steered: true })];
     expect(ended()).toBeNull();
+    expect(out).toEqual([]);
+  });
+});
+
+describe("one answer to what the same person wrote by two messengers (2027-01-02-16)", () => {
+  const where = () => out.map(({ conversation, answering, text }) => [conversation, answering, text]);
+
+  it("leaves by both, each answering what came by it", () => {
+    path = [far("old"), last("before", { turnId: "before" }), far("q"), far("q2"), far("q3", OTHER), last("Done.")];
+    settle();
+    expect(where()).toEqual([["elsewhere", OTHER, "Done."], ["talk", KEY, "Done."]]);
+  });
+
+  it("leaves by one alone when the other was answered, by an earlier turn or earlier in this one", () => {
+    path = [far("q"), last("before", { turnId: "before" }), far("q2", OTHER), last("Done.")];
+    settle();
+    expect(where()).toEqual([["elsewhere", OTHER, "Done."]]);
+    out = []; replied = [["talk", 5]];
+    path = [far("q"), line("story", { turnId: "t", answerEnded: true }), far("q2", OTHER, { steered: true }), last("Done.")];
+    settle();
+    expect(where()).toEqual([["elsewhere", OTHER, "Done."]]);
+  });
+
+  it("reaches who waited since before an answer that was not theirs", () => {
+    replied = [["talk", 5]];
+    path = [far("q", KEY), far("q2", OTHER, { steered: true }), line("story", { turnId: "t", answerEnded: true }), far("q3", KEY, { steered: true, at: 6 }), last("Done.")];
+    settle();
+    expect(where()).toEqual([["talk", KEY, "Done."], ["elsewhere", OTHER, "Done."]]);
+  });
+
+  it("never leaves by the messenger of somebody else, of another bot, or in a group", () => {
+    path = [far("q", KEY, { sender: { name: "Bia", id: personKeyOf("bia") } }), far("q2", OTHER), last("Done.")];
+    settle();
+    path = [far("q", KEY, { peerAsk: { botId: "b", name: "B" } }), far("q2", OTHER), last("Done.")];
+    settle();
+    path = [far("q"), far("q2", OTHER), last("Done.")];
+    for (const other of ["another", undefined]) createMessengerReply({ ...deps(), ownerOf: (conversation) => (conversation === "talk" ? other : "bot") }).turnSettled(turn);
+    // Nor does what was said in a group leave for anywhere else.
+    createMessengerReply({ ...deps(), ownerOf: (conversation) => (conversation === "elsewhere" ? undefined : "bot") }).turnSettled(turn);
+    expect(out.map(({ conversation }) => conversation)).toEqual(Array(5).fill("elsewhere"));
+  });
+
+  it("stays on the web when the last message read was written there", () => {
+    path = [far("q"), far("q2", OTHER), web("w"), last("Done.")];
+    settle();
     expect(out).toEqual([]);
   });
 });

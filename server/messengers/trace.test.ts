@@ -39,6 +39,14 @@ it("says whether the bot said anything there from a moment on, and not the serve
   expect([saidSince("v", 5), saidSince("v", 6), saidSince("other", 1)]).toEqual([true, false, false]);
 });
 
+it("says whether an answer went there from a moment on, and a notice is none", () => {
+  const add = store.db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, created_at, due_at) VALUES (?, 'v', ?, 'b', ?, 1)");
+  add.run("1", "notice", 9);
+  add.run("2", "reply", 5);
+  const { repliedSince } = createTrace(store);
+  expect([repliedSince("v", 5), repliedSince("v", 6), repliedSince("other", 1)]).toEqual([true, false, false]);
+});
+
 it("knows who wrote in the day before the server stopped, however long ago that is: the last first, and only directly to a bot", () => {
   const DAY = 86_400_000, STOP = 10 * DAY;
   const wrote = (id: string, at: number, kind = "direct", owner: string | null = "b") => {
