@@ -86,7 +86,7 @@ import { createLeftDoor, createMessengerMessagesLeft } from "./messenger-message
 import { isReply } from "./line-reply.ts";
 import { createMessengerOperator, createOperatorStart } from "./messenger-operator.ts";
 import { createMessengerPerson } from "./messenger-person.ts";
-import { createMessengerReply, outFiles, type SettledReply } from "./messenger-reply.ts";
+import { createMessengerReply, type EndedAnswer, outFiles, type SettledReply } from "./messenger-reply.ts";
 import { createOwnStart, type OwnDemands } from "./messenger-own-start.ts";
 import { createMessengerStarts } from "./messenger-starts.ts";
 import { personOperator } from "../../shared/bot-operators.ts";
@@ -210,6 +210,8 @@ export interface MessengerHost {
   /** What keeps a waiting message of this send apart from the others (steer-queue.ts). */
   apart(botId: string, sendId: string | undefined): string;
   turnSettled(turn: SettledReply): void;
+  /** An answer ended and its turn goes on, for messages that came meanwhile. */
+  answerEnded(answer: EndedAnswer): void;
   /** An automation's words are in the conversation it reports to. `by`: whose it is; null when that is not known. */
   reported(bot: BotRecord, threadId: string, line: Message, by: Extract<StartOrigin, { way: "automation" }> | null): void;
   /** What this conversation had handed on is over, and no turn there reads what came of it. */
@@ -292,7 +294,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   try { db = openMessengers(deps.dataDir); }
   catch (error) {
     console.error(`messengers: not started. ${error instanceof Error ? error.message : String(error)}`);
-    return { routes: NOT_WORKING, queues: null, door: closedDoor, start() {}, async stop() {}, release() {}, turnStarted() {}, apart: () => "", matterOnly: () => true, matterLines: (_threadId, lines) => lines, heard: (_threadId, text) => text, turnSettled() {}, workLost() {}, reported() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {}, operatorWrote() {}, groupTurn: { began() {} }, groupTool: () => async () => PASS, tool: () => async () => PASS, listsTool: () => false, confinedOf: (threadId) => openedByTrigger(store, threadId), writeFirst: () => async () => PASS, listsWriteFirst: () => false, triggerWork: { lines: () => [], erase: async () => {}, dropMarks: () => {} }, takesTemplates: () => false, answersThere: () => false, leftWho: () => null, transfer: () => ({ ok: false, why: "not-here" }), passAnswered: () => null,
+    return { routes: NOT_WORKING, queues: null, door: closedDoor, start() {}, async stop() {}, release() {}, turnStarted() {}, answerEnded() {}, apart: () => "", matterOnly: () => true, matterLines: (_threadId, lines) => lines, heard: (_threadId, text) => text, turnSettled() {}, workLost() {}, reported() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {}, operatorWrote() {}, groupTurn: { began() {} }, groupTool: () => async () => PASS, tool: () => async () => PASS, listsTool: () => false, confinedOf: (threadId) => openedByTrigger(store, threadId), writeFirst: () => async () => PASS, listsWriteFirst: () => false, triggerWork: { lines: () => [], erase: async () => {}, dropMarks: () => {} }, takesTemplates: () => false, answersThere: () => false, leftWho: () => null, transfer: () => ({ ok: false, why: "not-here" }), passAnswered: () => null,
       ways: { routes: ROUTES, cameBy: () => null, files: () => false, outOf: (_threadId, message) => (isReply(message) ? { is: "failed", why: "unreadable" } : null), isOut: () => false, barred: () => null }, contactOf: (threadId) => (isContactThread(store, threadId) ? { person: null } : undefined), quiet: { waits: ({ origin }) => origin === "contact", idleHours }, responsible: () => undefined, standing: () => undefined };
   }
 
@@ -671,6 +673,12 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     apart(botId, sendId) {
       const key = messengerKeyOf(sendId);
       return key === null ? "" : matters.ofLine(botId, key) ?? "";
+    },
+    answerEnded(answer) {
+      try {
+        const line = reply.answerEnded(answer);
+        if (line !== null) store.patchMessage(answer.threadId, line, { answerEnded: true });
+      } catch (error) { console.error(`messengers: an answer was not handed over (${error instanceof Error ? error.name : "unknown"})`); }
     },
     /** Never throws: a turn ends whatever becomes of its answer. */
     turnSettled(turn) {

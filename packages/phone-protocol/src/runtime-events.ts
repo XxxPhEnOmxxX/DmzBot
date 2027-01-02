@@ -91,6 +91,15 @@ export type RuntimeEvent = RuntimeEventBase &
         reason: "cap";
       }
     | {
+        /** An answer ended and the turn goes on, for messages that came while it ran: the assistant text before this is
+         * that answer, whole. */
+        type: "turn.answered";
+        /** How many of those messages the engine had read by then. */
+        read: number;
+        /** How many it had not. */
+        waiting: number;
+      }
+    | {
         type: "turn.wait_started";
         /** The computer or browser this turn queued behind (e.g. "computer:box:bx_…", "browser:bot-…"). */
         resource: string;
