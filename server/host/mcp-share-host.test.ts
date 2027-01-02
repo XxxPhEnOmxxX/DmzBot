@@ -51,6 +51,12 @@ describe("who goes without a server released to every bot", () => {
     t.grants.setTargets(mcpResource("erp"), ["all"], "cli");
     expect(t.share("g1").releaseOf("erp")).toEqual({ releasedTo: ["all"], except: ["Kiwi", "another bot"] });
   });
+
+  it("says nothing of somebody else's own bot, not even in the count", () => {
+    const t = fixture({ bots: [{ id: "b-ana", name: "DmzBot", mcpServers: [], defaultBot: { person: "ana@aurora.test" }, visibility: "admins" }] });
+    t.grants.setTargets(mcpResource("erp"), ["all"], "cli");
+    expect(t.share("g1").releaseOf("erp")).toEqual({ releasedTo: ["all"] });
+  });
 });
 
 describe("who the Studio's history says made it", () => {
