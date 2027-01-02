@@ -239,14 +239,8 @@ describe("Claude Code's own session naming", () => {
   });
 });
 
-describe("a Team Cloud never runs anyone's turn on a subscription token from outside their own sign-in", () => {
-  const token = { CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat-someone", CLAUDE_CODE_OAUTH_REFRESH_TOKEN: "refresh" };
-
-  it("drops a token from the server's or the account's environment on a Team Cloud, and keeps it elsewhere", () => {
-    const onTeam = claudeEnvironment({ ...token, PATH: "/usr/bin" }, undefined, { ...token }, false, false, true);
-    expect(onTeam.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined();
-    expect(onTeam.CLAUDE_CODE_OAUTH_REFRESH_TOKEN).toBeUndefined();
-    const own = claudeEnvironment({ ...token, PATH: "/usr/bin" }, undefined, {}, false, false, false);
-    expect(own.CLAUDE_CODE_OAUTH_TOKEN).toBe("sk-ant-oat-someone");
+describe("the installation's Claude subscription token", () => {
+  it("reaches the engine from the server's environment, the same for everyone", () => {
+    expect(claudeEnvironment({ CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat-server", PATH: "/usr/bin" }).CLAUDE_CODE_OAUTH_TOKEN).toBe("sk-ant-oat-server");
   });
 });

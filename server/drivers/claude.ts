@@ -99,7 +99,7 @@ export function claudeEnvironment(
   source: NodeJS.ProcessEnv = process.env,
   configDir?: string,
   instanceEnvironment: NodeJS.ProcessEnv = {},
-  endpoint = false, bedrock = false, teamHomes = engineHomes.ownSignIns(),
+  endpoint = false, bedrock = false,
 ): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { BASH_MAX_TIMEOUT_MS: String(BASH_MAX_TIMEOUT_MS), ...source, PATH: augmentedPath(), NPM_CONFIG_LOGLEVEL: "error" };
   if (configDir?.trim()) env.CLAUDE_CONFIG_DIR = resolveClaudeConfigDir(configDir, env);
@@ -112,9 +112,6 @@ export function claudeEnvironment(
       }
     }
   }
-  // Security: on a Team Cloud each person's turns run on their own sign-in in their own engine home; a subscription
-  // token from the environment would run every member on one person's plan.
-  if (teamHomes) for (const key of CLAUDE_ACCOUNT_ENV_KEYS) if (key.startsWith("CLAUDE_CODE_OAUTH_")) delete env[key];
   delete env.CLAUDECODE;
   delete env.CLAUDE_CODE_ENTRYPOINT; withoutSessionNaming(env);
   stripWorkspaceCredentialEnv(env);

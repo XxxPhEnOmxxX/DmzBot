@@ -65,7 +65,7 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
   /** The person whose things a turn here may use. */
   const worksFor = (threadId: string): string | null => (deps.commonOnly?.(threadId) ? null : ownPerson(audienceOf(threadId)));
   const layerName = (botId: string, threadId: string): string => (deps.commonOnly?.(threadId) ? botId : layerId(botId, audienceOf(threadId)));
-  deps.engineHomes?.start({ dataDir: deps.dataDir, audienceOf, threads: () => storeThreads(deps.store.bots ?? []), ownAudience: (audience) => ownPerson(audience) !== null, commonSignIns: true });
+  deps.engineHomes?.start({ dataDir: deps.dataDir, audienceOf, threads: () => storeThreads(deps.store.bots ?? []) });
   deps.box?.scopeAudiences(createTeamBoxScope({ audienceOf, bots: () => deps.store.bots ?? [], memory: (botId, threadId) => {
     const own = layerName(botId, threadId);
     return own === botId ? null : { source: workspaceDir(own), write: deps.memoryWrites?.(botId, threadId) ?? false };

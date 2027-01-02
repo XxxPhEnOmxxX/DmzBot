@@ -12,6 +12,13 @@ describe("an engine's account is the installation's", () => {
     expect(files.filter((file) => /\bown-auth\b|\bownSignIn\??:|\.ownSignIn\b/.test(readFileSync(file, "utf8")))).toEqual([]);
   });
 
+  it("has no mode that keeps a person's engine sign-in apart from the installation's", () => {
+    const files = execFileSync("git", ["ls-files", "-co", "--exclude-standard", "server", "shared", "src"], { encoding: "utf8" }).trim().split("\n")
+      .filter((file) => /\.(ts|tsx)$/.test(file) && !/\.test\.tsx?$/.test(file) && existsSync(file));
+    expect(files.length).toBeGreaterThan(500);
+    expect(files.filter((file) => /\bcommonSignIns\b|\bownSignIns\b|\bsettleOwnSignIns\b|\bown-sign-ins\b/.test(readFileSync(file, "utf8")))).toEqual([]);
+  });
+
   it("has no text that offers a person an engine sign-in of their own", () => {
     const ENGINE = "(?:Claude|ChatGPT|Codex|Gemini|Grok|Qwen|Kimi|Hermes)";
     const offers = [

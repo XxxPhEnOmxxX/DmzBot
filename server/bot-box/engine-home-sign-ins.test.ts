@@ -27,7 +27,7 @@ function spawnInHome(name: string, engine: string, env: Record<string, string>, 
   const cwd = join(dataDir, "task-workspaces", "bot-a", "thread-1");
   for (const folder of [cwd, join(dataDir, "box"), join(dataDir, "workspaces", "bot-a")]) mkdirSync(folder, { recursive: true });
   const homes = new EngineHomes();
-  homes.start({ dataDir, serverHome, audienceOf: () => "team", threads: () => [], env: {}, log: () => {}, commonSignIns: true });
+  homes.start({ dataDir, serverHome, audienceOf: () => "team", threads: () => [], env: {}, log: () => {} });
   const runner = new BoxRunner({
     bwrap: "/usr/bin/bwrap", bridge: { socat: null, bridgeScript: "/app/box-bridge.js", node: "/usr/local/bin/node" },
     setup: { dataDir, home: serverHome, codeRoots: [], engineRoots: [], bridges: [] },

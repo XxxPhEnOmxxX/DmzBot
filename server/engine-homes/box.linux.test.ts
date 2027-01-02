@@ -33,7 +33,7 @@ describe.skipIf(!available)(`engine homes in a real box (${available ? "bubblewr
   const homed = homedSpawn({ HOME: serverHome, PATH: "/usr/bin:/bin" }, { dataDir, serverHome, home: owner });
   beforeAll(() => {
     put(join(serverHome, ".codex", "auth.json"), JSON.stringify({ tokens: { access_token: "tok-1" } }));
-    put(join(serverHome, ".claude", ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: "subscription-of-nobody-here" } }));
+    put(join(serverHome, ".claude", ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: "the-servers-subscription" } }));
     put(join(bob, ".claude", ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: "bobs-own-subscription" } }));
     put(join(serverHome, ".claude", "projects", "legacy", "0a1b2c3d-0000-4222-8333-444455556666.jsonl"), "the shared home's lighthouse");
     put(join(owner, ".claude", "projects", "p", "owner-session.jsonl"), "the owner's own");
@@ -47,13 +47,13 @@ describe.skipIf(!available)(`engine homes in a real box (${available ? "bubblewr
     `cat "${join(bob, ".claude", "projects", "p", "bob-session.jsonl")}" 2>/dev/null || echo BOB-UNREADABLE`,
     `ls -a "${engineHomesRoot(dataDir)}"`,
     `grep -rl lighthouse "${serverHome}" 2>/dev/null || echo SHARED-HOME-UNREADABLE`,
-    'cat "$HOME/.claude/.credentials.json" 2>/dev/null || echo NO-CLAUDE-SIGN-IN',
+    'cat "$HOME/.claude/.credentials.json"; echo',
     'cat "$HOME/.codex/auth.json"; echo',
     'printf x > "$HOME/.codex/.next" && mv "$HOME/.codex/.next" "$HOME/.codex/auth.json" 2>/dev/null || echo RENAME-REFUSED',
     `printf '%s' '{"tokens":{"access_token":"tok-refreshed"}}' > "$HOME/.codex/auth.json" && echo WROTE-IN-PLACE`,
   ].join("\n");
 
-  it("a shell in the Owner's turn sees the Owner's home and the team's sign-in, never Bob's transcripts, Bob's own Claude sign-in or the server's HOME", () => {
+  it("a shell in the Owner's turn sees the Owner's home and the team's sign-in, never Bob's transcripts, the Claude sign-in in Bob's home or the server's HOME", () => {
     const output = runInBox({ env: homed.env, home: homed.home, shared: homed.shared }, script);
     expect(output).toContain("owner-session.jsonl");
     expect(output).not.toContain("sardine");
@@ -62,9 +62,8 @@ describe.skipIf(!available)(`engine homes in a real box (${available ? "bubblewr
     expect(output).not.toContain("lighthouse");
     expect(output).toContain("SHARED-HOME-UNREADABLE");
     expect(output).toContain('"access_token":"tok-1"');
-    // A Claude subscription sign-in is each person's own: neither the server's HOME's nor Bob's reaches the Owner's box.
-    expect(output).toContain("NO-CLAUDE-SIGN-IN");
-    expect(output).not.toContain("subscription-of-nobody-here");
+    // The Claude sign-in is the server's, like every engine's; what another person's home holds never reaches this box.
+    expect(output).toContain("the-servers-subscription");
     expect(output).not.toContain("bobs-own-subscription");
     // The team's file is bound: a rename over it is refused (EBUSY on a bind) and a write in place lands in the team's file.
     expect(output).toContain("RENAME-REFUSED");
