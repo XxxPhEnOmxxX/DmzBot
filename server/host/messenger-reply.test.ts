@@ -337,6 +337,72 @@ describe("the answer of a turn", () => {
   });
 });
 
+describe("an answer finished while a newer message waits (2027-01-01-17)", () => {
+  const ended = (more: object = {}) => make().answerEnded({ ...turn, read: 0, waiting: 1, ...more });
+  const story = (more: Partial<Message> = {}) => line("Once upon a time.", { turnId: "t", requestMessageId: "q", ...more });
+  const mark = () => { for (const { from } of out) path = path.map((one) => (one.id === from?.message ? { ...one, answerEnded: true } : one)); };
+
+  it("leaves at once, and the turn's last words after it", () => {
+    path = [far("q"), far("q2", KEY, { steered: true }), line("let me think", { turnId: "t", requestMessageId: "q" }), story()];
+    expect(ended()).toBe("Once upon a time.");
+    mark();
+    path.push(last("Short."));
+    settle();
+    expect(out.map(({ text, answering }) => [text, answering])).toEqual([["Once upon a time.", KEY], ["Short.", KEY]]);
+  });
+
+  it("goes to whoever wrote what it answers, not to who wrote meanwhile", () => {
+    path = [far("q"), far("q2", OTHER, { steered: true }), story()];
+    ended();
+    path = [far("q"), web("w"), story()].map((one) => (one.id === "w" ? { ...one, steered: true } : one));
+    ended();
+    expect(out.map(({ conversation }) => conversation)).toEqual(["talk", "talk"]);
+    out = [];
+    path = [web("q"), far("q2", KEY, { steered: true }), story()];
+    ended();
+    expect(out).toEqual([]);
+  });
+
+  it("answers the newest message it did read", () => {
+    path = [web("q"), far("q2", KEY, { steered: true }), far("q3", OTHER, { steered: true }), story()];
+    ended({ read: 1 });
+    expect(out.map(({ conversation }) => conversation)).toEqual(["talk"]);
+  });
+
+  it("stays on the web when whom it answers cannot be told apart", () => {
+    path = [far("q"), far("q2", OTHER, { steered: true }), story()];
+    expect(ended({ read: 1 })).toBeNull();
+    expect(out).toEqual([]);
+    path = [far("q"), far("q2", KEY, { steered: true }), story()];
+    ended({ read: 1 });
+    expect(out).toHaveLength(1);
+  });
+
+  it("takes its own files, which the last answer does not send again", () => {
+    const file = (name: string) => line(name, { text: "", sentInTurn: "t", attachments: [{ kind: "image", path: `/${name}`, mime: "image/png" }] } as Partial<Message>);
+    path = [far("q"), far("q2", KEY, { steered: true }), file("a.png"), story()];
+    ended();
+    mark();
+    path.push(file("b.png"), last("Short."));
+    settle();
+    expect(out.map(({ files }) => files?.map(({ name }) => name))).toEqual([["a.png"], ["b.png"]]);
+  });
+
+  it("is not sent again by the end of a turn that said nothing more, whose failure is told to who waits", () => {
+    path = [far("q"), story({ answerEnded: true }), far("q2", OTHER, { steered: true })];
+    settle();
+    expect(out).toEqual([]);
+    settle(failed());
+    expect(told).toEqual(["elsewhere bot failed"]);
+  });
+
+  it("is nothing while the turn has said nothing since the one before", () => {
+    path = [far("q"), story({ answerEnded: true }), far("q2", KEY, { steered: true })];
+    expect(ended()).toBeNull();
+    expect(out).toEqual([]);
+  });
+});
+
 describe("a turn that did not get there", () => {
   it("says so in fixed words, never the error or half an answer", () => {
     path = [far("q"), line("half", { turnId: "t" }), line("e", { kind: "activity", text: undefined, tool: failedTurnTool("Error: secret path /x") })];
