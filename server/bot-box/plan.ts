@@ -22,7 +22,7 @@
 //     the egress gate (every connection to the internet goes through it) and the harness gate (only /api/internal/
 //     routes of this server). Nothing else on the server's loopback is reachable. A box that waits for a sign-in callback
 //     also dials out to one more socket, through which the server reaches the box's own loopback, never the other way.
-import { statSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { isLayerId } from "../audience.ts";
@@ -172,6 +172,13 @@ export const IN_BOX_SOCKET_DIR = "/run/dmz";
 export const RELAY_SOCKET_NAME = "relay";
 export const BOX_HOSTNAME = "dmz-box";
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
+/** In an audience's engine home, the folder its engines' folders from outside HOME are moved to (engine-homes/layout.ts). */
+export const MOVED_FOLDERS = ".dmz-folders";
+
+/** Whether `path`, in `root`, is or goes through a link below it. A path with nothing at it goes through none. */
+function throughLink(path: string, root: string): boolean {
+  try { return relative(realpathSync(root), realpathSync(path)) !== relative(root, path); } catch { return false; }
+}
 
 /** `child` is `parent` or below it. */
 export function under(child: string, parent: string): boolean {
@@ -292,6 +299,21 @@ export function planBox(setup: BoxSetup, request: BoxRequest, signIns?: SignInMa
   if (ownHome) rw(ownHome);
   // Right after the home's own line: a later bind of a folder would hide the files bound inside it.
   if (ownHome) for (const folder of signIns?.folders ?? []) if (under(folder, ownHome) && folder !== ownHome) mounts.push({ kind: "bind", source: folder, target: folder, optional: true });
+  // Security: the server writes the moved folders outside the box (a Codex home among them), so a turn writes only those
+  // its environment names and swaps none, not even one the server makes while this box runs. One reached through a link is
+  // left out: bubblewrap would follow it from outside, where it can lead to any folder of the server's.
+  if (ownHome) {
+    const moved = join(ownHome, MOVED_FOLDERS);
+    if (!throughLink(moved, ownHome)) {
+      mounts.push({ kind: "ro", source: moved, target: moved, optional: true });
+      for (const value of Object.values(request.env)) {
+        if (!value || !isAbsolute(value)) continue;
+        const folder = resolve(value);
+        if (folder === moved || !under(folder, moved) || throughLink(folder, ownHome)) continue;
+        mounts.push({ kind: "bind", source: folder, target: folder, optional: true });
+      }
+    }
+  }
   const dataHidden = !mutate.has("bind-data");
   /** A path is already readable and writable through an earlier line (and not hidden by the data folder's tmpfs). */
   const covered = (path: string) => (ownHome !== null && under(path, ownHome)) || (writable.some((root) => under(path, root)) && !(dataHidden && under(path, dataDir)));

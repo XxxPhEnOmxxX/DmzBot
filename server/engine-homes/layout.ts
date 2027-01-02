@@ -7,14 +7,13 @@ import { readdirSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
 import { type Audience, audienceSubject } from "../audience.ts";
-import { under } from "../bot-box/plan.ts";
+import { MOVED_FOLDERS, under } from "../bot-box/plan.ts";
 import { audienceBrowserSuffix } from "../browser/audience.ts";
 
 export const ENGINE_HOMES_DIR = "engine-homes";
 /** Unmatched engine state from before the split; nothing serves it, no box binds it, and it is deleted after HELD_DAYS. */
 export const HELD_DIR = ".held";
 export const HELD_DAYS = 30;
-const MOVED_FOLDERS = ".dmz-folders";
 
 /** `team`, `room-<16 hex>` or `member-<16 hex>`: the browsers' keys, short enough for a socket path inside the home. A
  * subject's is `entry-<16 hex>` of its own: a bot's subjects share a browser, never the engines' session files. */
