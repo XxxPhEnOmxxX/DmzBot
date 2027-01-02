@@ -239,7 +239,7 @@ async function list(deps: Deps): Promise<Outcome> {
       owner,
       authState: isRemoteMcpServer(server) ? deps.authState(name, server.url) : "none",
       forThisBot: released && (!deps.sender.mcpServers || deps.sender.mcpServers.includes(name)) && deps.canUse(name),
-    }), ...(released ? {} : { released: false }), ...(deps.share ? { releasedTo: deps.share.releasedTo(name) } : {}) }];
+    }), ...(released ? {} : { released: false }), ...deps.share?.releaseOf(name) }];
   });
   const apps = await deps.share?.apps() ?? [];
   say(deps, { action: "list" }, ["server.mcp.listed"]);
