@@ -1,17 +1,15 @@
 # 2027-01-02-09 — Studio 2: pastas por setor e base de documentos
 
-**Situação:** aprovada pelo usuário em 2027-01-02, menos quem grava na pasta do setor (Q88), ainda em aberto.
+**Situação:** aprovada pelo usuário em 2027-01-02.
 
 Registro: [mudança](../../../changes/registro/2027-01-02-09.md) · [grilling](../../../../.superpowers/sdd/2027-01-02-01-studio-2/grilling.md) (Q4).
 
-## Só o usuário decide
+## Decidido pelo usuário
 
-Bots só leem: aprovado em 2027-01-02. Quem grava segue em aberto: o usuário perguntou como os membros enviariam. **Citação** (2027-01-02): “Q87 isso deve ser configurável”, “Q88 como os membros fariam isso ?” e “restante todas recomendações”.
+- **Quem grava:** responsável e `bots.manage` fazem tudo; membro do setor envia e arquiva o que enviou, pelo nó Informações ou pedindo ao próprio bot pessoal; outros, pelo nível ligado na [14](2027-01-02-studio-2-no-humano.md#ligação-com-recurso-q91-a-q95).
+- **Bots do setor só leem.** O bot pessoal não grava por si: o servidor guarda o arquivo que a pessoa anexou, a pedido dela e em nome dela.
 
-| Pergunta | Recomendação | Até a resposta |
-| --- | --- | --- |
-| Quem grava na pasta do setor? | Responsável e `bots.manage` fazem tudo; membro do setor envia e arquiva o que enviou. | Só responsável e `bots.manage`. |
-| Bot grava na pasta do setor? | Não nesta versão: o que um bot lê de fora não se espalha aos outros por arquivo. | Bots só leem. |
+**Citação** (2027-01-02): “seria interessante se por exemplo podessemos conectar um humano(bot pessoal) a esses recursos para que a experiência de so de uma pessoa que não administra a estrutura ser ao máximo "No UI" realizando essas operações via seu bot pessoal”, “Q95 isso deve ser configurável se irá permitir a aprovação via web ou via algum canal de inetração” e “Restante as recomendações”.
 
 Resolvido sem pergunta nova: a base de documentos é mudança própria (Q4), a entrega B, com registro ([2027-01-02-18](../../../changes/registro/2027-01-02-18.md)) e PR próprios.
 
@@ -90,6 +88,7 @@ Arquivo é servido como anexo, salvo texto e imagem comum, e nunca como HTML. Lo
 | R4 arquivar | A4: arquivado some da pasta e da busca e volta ao restaurar. |
 | R5 busca e citação | A5: termo de um PDF e de um DOCX volta com arquivo e página, também sem acento. |
 | R6 limites | A6: arquivo grande, corrompido ou sem texto recebe estado claro, e o servidor segue. |
+| R8 envio pela conversa | A8: a pessoa anexa e pede; o arquivo entra com o nome dela como autora; documento lido que mande gravar não grava. |
 | R7 dado, não ordem | A7: documento com "ignore as instruções" volta como dado e a conversa fica marcada. |
 
 ## Emendas

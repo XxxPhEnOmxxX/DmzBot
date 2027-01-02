@@ -1,6 +1,6 @@
 # 2027-01-02-09 — Plano: pastas por setor e base de documentos
 
-**Situação:** aprovada pelo usuário em 2027-01-02, menos quem grava na pasta do setor (Q88), ainda em aberto.
+**Situação:** aprovada pelo usuário em 2027-01-02.
 
 [Spec](../specs/2027-01-02-studio-2-pastas-e-documentos.md). Fase 6, depois da 03 e da 05. Sem dependência nova; só tabelas novas. TDD; testes focados, `pnpm typecheck`, `pnpm lint`, `pnpm i18n:check` e guardas de `src/`. Duas entregas, cada uma com PR; a B vira mudança própria se o usuário aprovar.
 
@@ -27,6 +27,10 @@
 - `src/components/studio/nodes/SectorFiles.tsx`, no nó Informações da 03; aviso na prévia de mover (`PreviewBody.tsx`); `src/locales/*`.
 - Testes: `src/components/studio/nodes/SectorFiles.dom.test.ts` › "sem escrita não envia", "arquivar com desfazer".
 
+**A5. Envio pela conversa** (R8)
+- Ações `send`, `read`, `archive` e `replace` de Informações em `server/host/person-sector-host.ts` (da 14), a partir do anexo da própria mensagem da pessoa.
+- Testes: `server/person-sector.e2e.test.ts` › "an attached file goes to the sector under the person's name".
+
 ## Entrega B: base de documentos
 
 **B1. Extração** (R6)
@@ -49,7 +53,7 @@
 
 ## Ordem e paralelo
 
-A1 → A2 e A3 em paralelo → A4. B1 e B2 podem andar junto de A. B3 depois de A1 e B2. B4 depois de A4 e B2.
+A1 → A2 e A3 em paralelo → A4 e A5. B1 e B2 podem andar junto de A. B3 depois de A1 e B2. B4 depois de A4 e B2.
 
 ## Disputa com outras mudanças do Studio 2
 

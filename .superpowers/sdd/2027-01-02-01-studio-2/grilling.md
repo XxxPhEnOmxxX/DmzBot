@@ -186,11 +186,23 @@ Pergunta do usuário (2027-01-02): “Oque mais que é comfigurado com toogles o
 | Q85 | As demandas ligam primeiro só no site de testes; para todos, só com novo sim. |
 | Q86 | Quem cuida do bot liga uma pessoa a ele sem aceite; ela é avisada e pode pedir para sair. |
 | Q87 | **Escolha do usuário:** “isso deve ser configurável”. Por ligação e por tipo de ação; nasce só na web. Vale também para pagamento, exclusão e acesso, pela resposta dele à Q95: “isso deve ser configurável se irá permitir a aprovação via web ou via algum canal de inetração”. Substitui a Q40. |
-| Q88 | **Em aberto:** “como os membros fariam isso ?”. |
+| Q88 | Substituída pelas Q91 a Q95. |
 | Q89 | Saem fixados em círculos, fixados universais e ferramentas em ícones. |
 | Q90 | Duas provas com o Claude real, dentro da verba de US$ 50 por dia. |
 
 **Citação** (2027-01-02): “Q87 isso deve ser configurável”, “Q88 como os membros fariam isso ?” e “restante todas recomendações”.
+
+## Recursos pelo bot pessoal (Q91 a Q95)
+
+| Pergunta | Decisão |
+| --- | --- |
+| Q91 | **Ideia do usuário:** a pessoa se liga a recursos e os usa conversando com o próprio bot, “ao máximo No UI”. Informações, ferramentas, skills, memória do setor, automações e canais, em três níveis: consultar, contribuir, cuidar. |
+| Q92 | Quem entra num setor já consulta e contribui nas Informações. O resto se liga ao setor inteiro ou a uma pessoa. |
+| Q93 | A autoridade é da pessoa, só a pedido dela, na conversa dela. Conteúdo lido nunca vale como pedido. Os outros bots do setor só leem a pasta. |
+| Q94 | Confirma quando afeta outras pessoas; consultar e enviar arquivo novo vão direto, com desfazer. |
+| Q95 | **Escolha do usuário:** aprovar pela web ou pelo canal é configurável. Senha, chave e conexão de conta seguem só em tela, dito a ele pelo agente. |
+
+**Citação** (2027-01-02): “seria interessante se por exemplo podessemos conectar um humano(bot pessoal) a esses recursos para que a experiência de so de uma pessoa que não administra a estrutura ser ao máximo "No UI" realizando essas operações via seu bot pessoal”, “Q95 isso deve ser configurável se irá permitir a aprovação via web ou via algum canal de inetração” e “Restante as recomendações”.
 
 ## Confirmação
 

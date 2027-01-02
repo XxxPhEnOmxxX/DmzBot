@@ -41,6 +41,27 @@ Registro próprio, `person_links` (`identity.db`, só acréscimo): em `agent_lin
 
 De um setor, desce pela herança da 05. Não dá leitura de conversa e não se repassa. Criar ou ampliar é **Dar acesso** (ADR 0021): pessoa presente, com prévia. Reduzir vale na hora.
 
+### Ligação com recurso (Q91 a Q95)
+
+Quem não administra a estrutura a usa pela conversa com o próprio bot, na web ou pelo canal. A pessoa, ou todos os membros de um setor, se liga a um recurso com um nível; cada nível inclui o anterior.
+
+| Recurso | Consultar | Contribuir | Cuidar |
+| --- | --- | --- | --- |
+| Informações do setor (09) | buscar e ler | enviar arquivo, arquivar o que enviou | substituir, renomear, arquivar qualquer um |
+| Memória do setor | ler | propor nota | aceitar, editar, esquecer |
+| Skill | usar | propor mudança | editar |
+| Ferramenta (MCP, app) | usar o que só lê | usar o que grava, com as aprovações de hoje | ligar e desligar no setor |
+| Automação | ver situação e último resultado | pedir que rode | pausar, retomar, mudar |
+| Canal | ver se está no ar | — | pausar, retomar, mudar |
+
+- **Padrão:** membro de um setor já consulta e contribui nas Informações dele, sem ligação gravada. O resto é ligado por quem já pode administrar aquele recurso, a uma pessoa ou aos membros do setor; ninguém dá mais do que tem. Ampliar é “Dar acesso”, com prévia; reduzir vale na hora.
+- **Autoridade da pessoa, não do bot.** O servidor confere a ligação a cada chamada, só no turno que a própria pessoa começou, em conversa direta com o bot pessoal dela. Automação, outro bot e sala não usam a ligação. Depois de ler conteúdo de fora, o turno só consulta: para mudar algo, a pessoa pede de novo ou confirma. O registro fica no nome dela. Os demais bots do setor não ganham nada.
+- **Confirmação** quando afeta outras pessoas: substituir, arquivar o que é de outro, mudar automação, canal, skill, memória aceita ou ferramenta do setor. Consultar, enviar arquivo novo e propor vão direto, com desfazer.
+- **Fora da conversa:** senha, chave e conexão de conta. O bot manda o endereço da tela. Aprovar segue o que a ligação disser (“Por onde se autoriza”).
+- **Ferramenta do bot pessoal:** `sector { action, resource?, ... }`; `list` responde “o que posso fazer aqui?” só com o que a pessoa alcança. Ausente quando não há nada ao alcance.
+
+Registro `person_resources(resource, holder, level, set_by, set_at)` no `identity.db`, com `holder` `person:<id>` ou `members:<setor>`. Não depende das demandas (U1). Sair do setor ou desativar a pessoa tira o acesso na hora.
+
 ### Chamadas
 
 `person_calls` (`runtime.db`) liga uma demanda a quem é chamado. O bot abre os três primeiros com `demands` (`action: "call"`): o que houve, o que tentou, o que recomenda, o efeito de cada resposta e, na tarefa, prazo e até 6 campos (`text`, `number`, `yesno`, `choice`). A de aprovação **nunca é aberta pelo bot**: o servidor a cria quando a demanda passa a esperar um sim.
@@ -116,6 +137,9 @@ O Studio usa `set_person_link` e `end_person_link`, com prévia; o bot configura
 | R10 ordens e regra | A12: conflito para e chama; três iguais propõem; aprovações nunca. |
 | R11 assuntos liberados | A13: fora da lista o assistente não responde. |
 | R12 formato | A14: instrução muda o texto; o bloco da ação não muda. |
+| R13 recurso pela conversa | A15: membro novo envia e consulta nas Informações sem ligação gravada; fora do nível, recusa com o motivo; saiu do setor, perde na hora. |
+| R14 autoridade da pessoa | A16: automação, sala, outro bot e documento que manda fazer algo não usam a ligação; a auditoria traz a pessoa. |
+| R15 confirmação | A17: substituir pede confirmação; enviar arquivo novo não, e se desfaz. |
 
 Drivers falsos; capturas D3 nos dois temas.
 

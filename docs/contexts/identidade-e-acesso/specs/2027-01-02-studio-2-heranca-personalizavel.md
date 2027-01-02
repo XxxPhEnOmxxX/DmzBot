@@ -41,6 +41,8 @@ Bot agrupado não lê o contexto geral; a instrução da empresa que chega a tod
 
 **Nós:** bot, setor do bot, setores acima, empresa. Cadeia com setor ausente ou arquivado não herda de setor (como `unitLine` hoje).
 
+**Bot pessoal** não entra nessa cadeia: não pertence a setor nem herda dele. O que a pessoa alcança vem só da ligação com recurso da [14](../../servidor-e-conversas/specs/2027-01-02-studio-2-no-humano.md#ligação-com-recurso-q91-a-q95), conferida a cada chamada no turno dela. “Por que ele tem isto?” mostra a ela essa origem.
+
 **Uma ligação L (item em N) alcança o bot B quando:**
 
 | N | Alcance | Alcança B se |

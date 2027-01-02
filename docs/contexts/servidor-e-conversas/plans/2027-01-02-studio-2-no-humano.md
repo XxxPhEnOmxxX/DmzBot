@@ -2,7 +2,7 @@
 
 **Situação:** aprovada pelo usuário em 2027-01-02.
 
-[Spec](../specs/2027-01-02-studio-2-no-humano.md). TDD, drivers falsos, migração só aditiva, sem dependência nova, sem subagentes. Quatro entregas, cada uma com branch, PR para a `main`, testes focados, `pnpm typecheck`, `pnpm lint`, `pnpm i18n:check`, charters e ledger. Depende de 03 (painel), 04 (“+”) e 05 (herança).
+[Spec](../specs/2027-01-02-studio-2-no-humano.md). TDD, drivers falsos, migração só aditiva, sem dependência nova, sem subagentes. Cinco entregas, cada uma com branch, PR para a `main`, testes focados, `pnpm typecheck`, `pnpm lint`, `pnpm i18n:check`, charters e ledger. Depende de 03 (painel), 04 (“+”) e 05 (herança).
 
 ## Entrega A — um nó por pessoa (depois da 03)
 
@@ -48,9 +48,15 @@
 14. **Ordens e regra** (R10, A12). `demands/commands.ts`, `wake-prompt.ts`, `calls.ts`, `profile-revision.ts`, ferramenta. Testes: `calls.test.ts` “a conflict stops and calls the unit's responsible”, “three equal answers propose, approvals never”.
 15. **Assuntos liberados** (R11, A13). `person-preferences.ts` (`releasedTopics?: string[]`), `host/representative.ts`, `host/person-inbox.ts`. Teste: `representative.test.ts` “a call is left to the person unless the topic was released”.
 
+## Entrega E — recursos pela conversa (depois de A e da 05; não depende de B nem da U1)
+
+16. **Ligações** (R13, A15). `server/identity/person-resources.ts`, `identity/db.ts`, `audit-events.ts`; operação `set_person_resource` com prévia. `type ResourceLevel = "consult" | "contribute" | "care"`; `levelOf(person, resource): { level: ResourceLevel; via: "member" | "members-link" | "person-link" } | null`. Teste: `person-resources.test.ts` “a member consults and contributes by default, and loses it on leaving”.
+17. **Ferramenta do bot pessoal** (R14, R15, A16, A17). `server/drivers/agents-catalog.ts` e goldens (`sector`), `server/routes/internal-sector.ts`, `server/host/person-sector-host.ts`. Cada ação chama a rota ou operação que já existe, com a autoridade da pessoa do turno; Informações entram com a 09. Testes: `internal-sector.test.ts` “only the person's own turn”, “outside content never acts”, “replacing asks first”; e2e `server/person-sector.e2e.test.ts`.
+18. **Tela.** Nível no painel da ligação e no painel do setor (“Membros podem”): `PersonLinkPanel.tsx`, novo `panel/MembersMay.tsx`. Testes `.dom`; capturas.
+
 ## Ordem e paralelo
 
-A: 1 → 3; 2 em paralelo. B: 4 → 5 e 6 em paralelo → 7 e 8 em paralelo → 9. C: 10 → 11 → 12. D: 13, 14 e 15 depois de B, com 13 e 14 em sequência (`calls.ts`); D não espera C.
+A: 1 → 3; 2 em paralelo. B: 4 → 5 e 6 em paralelo → 7 e 8 em paralelo → 9. C: 10 → 11 → 12. D: 13, 14 e 15 depois de B, com 13 e 14 em sequência (`calls.ts`); D não espera C. E: 16 → 17 e 18 em paralelo, junto de B.
 
 ## Disputas com outras mudanças do Studio 2
 
