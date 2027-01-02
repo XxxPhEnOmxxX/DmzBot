@@ -136,6 +136,19 @@ Fatos, lidos no código: o mapa já tem balões (escrevendo, respondeu, passou a
 
 **Citação** (2027-01-02): às Q54 a Q61, “Todas recomendações”. Pede emenda à seção 10 do `DESIGN.md`. Entra no protótipo (01); a base na 03, com o servidor dizendo o nó de cada ação; cada tipo com o nó dele, da 04 à 07 e na 14.
 
+## Biblioteca
+
+Pergunta do usuário (2027-01-02): “Gerência de skills e MCPs e componentes que fazem parte do catalogo onde vai ficar essa gestão ?”. Hoje ela se divide entre o painel de apps e MCPs (`src/components/PluginsPanel.tsx`), a biblioteca de skills (`SkillsSection.tsx`, `TeamLibraryPanel.tsx`) e os cartões de cada bot (`src/components/bot-settings/`).
+
+| Q | Decisão |
+| --- | --- |
+| Q62 | Uma Biblioteca da empresa, em janela grande, aberta pelo nó da empresa, pelo “+” (“Gerenciar na Biblioteca”) e pela busca. O “+” usa o item, o nó ajusta aquela ligação, a Biblioteca cuida do item, e a engrenagem só configura e acompanha a instalação. |
+| Q63 | Abas: ferramentas (MCPs e apps), skills, informações, canais, automações e modelos. Cada item mostra quem usa, estado, origem e versões, com volta. A memória fica fora: é de cada bot ou setor. |
+| Q64 | Quem administra a empresa cuida de tudo; o responsável, dos itens do próprio setor, e pode propor que um vire da empresa. Os demais veem o que já podem usar. Segredo não volta a aparecer. |
+| Q65 | Mudar ou tirar mostra antes quem é afetado. Mudança importante numa skill roda de novo os testes dos bots que a usam. O padrão é arquivar, com desfazer; apagar de vez é separado e pede confirmação. |
+
+**Citação** (2027-01-02): às Q62 a Q65, “Todas recomendações”. Entra na 04 e no protótipo (01).
+
 ## Confirmação
 
 2027-01-02. À lista com o resumo final, os cinco itens, os temas futuros e as Q34 e Q35, o usuário respondeu: “Todas recomendações”. A confirmação é do entendimento: cada etapa de código tem especificação e plano próprios, com a aprovação dele.
