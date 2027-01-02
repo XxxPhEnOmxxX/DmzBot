@@ -1,6 +1,6 @@
 # 2027-01-02 — Roadmap do Studio 2 e das correções
 
-**Situação: aprovado pelo usuário em 2027-01-02.**
+**Situação: aprovado pelo usuário em 2027-01-02.** Fases 1 e 2 fechadas. Há uma [proposta](2027-01-02-roadmap-de-execucao.md) que substitui as fases 3 a 6.
 
 ## Citação
 

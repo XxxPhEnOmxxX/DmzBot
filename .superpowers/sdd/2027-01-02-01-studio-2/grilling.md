@@ -76,7 +76,7 @@ As falhas do QA (2027-01-01-16 e 18 a 23) entram antes da 02. Depois, cada um co
 
 ## Pendências para as especificações
 
-- `d3-force` direto é dependência nova e pede aprovação na 07.
+- `d3-force` não entra: a 07 usa simulação própria.
 - Exceção por subsetor emenda as ADRs 0014 e 0025; o fim dos modos e as regras do mapa emendam o `DESIGN.md`, seções 2, 13 e 18.
 - Telegram e WhatsApp no catálogo dependem da prova real e da conferência do disco (U3 da [2026-12-27-94](../../../docs/changes/registro/2026-12-27-94.md)).
 - Os exemplos do que mais atrapalha hoje (Q5) não vieram.
@@ -99,7 +99,7 @@ Fatos, lidos no código e nas ADRs, sem execução:
 | Q37 | A linha diz “pode recorrer a” e, no outro sentido, “pode mandar em”. Não dá acesso às conversas do bot. Ligada a um setor, desce como as ferramentas. |
 | Q38, Q44 | **Escolha do usuário:** “esse nó de humano na verdade seria a conexão a um bot pessoal para a partir dele poder interagir com a pessoa isso iria permitir aprovações, interação bi direcional como dúvidas dos bot que são tiradas com os humanos ou ordem e tarefas que os humanos delegam ao bot conectado isso deve ser configurável”. Cada ligação configura, por sentido, o que vale: do bot para a pessoa, tirar dúvida, pedir aprovação, entregar tarefa e passar a conversa; da pessoa para o bot, dar ordem e delegar tarefa. Alçada, prazo e ordem de chamada também ficam nela. |
 | Q39 | A pessoa pode autorizar o que outra pediu, dentro da alçada e do que ela já pode fazer, com registro. Emenda a ADR 0036. |
-| Q40 | O bot pessoal chama pela caixa de entrada e pelo canal preferido. Pagamento, exclusão e acesso só se autorizam na web. |
+| Q40 | O bot pessoal chama pela caixa de entrada e pelo canal preferido. **Substituído pelas Q87 e Q95:** autorizar pela web ou pelo canal é configurável por ligação. |
 | Q41 | Vencido o prazo, chama a próxima pessoa e, por fim, quem responde pelo setor. Silêncio nunca autoriza. |
 | Q42 | A tarefa leva o que fazer, motivo, prazo e campos simples de resposta; o bot continua de onde parou. |
 | Q45 | O bot pessoal não responde pela pessoa, salvo nos assuntos que ela liberar. Autorizar é sempre dela. |
@@ -153,14 +153,14 @@ Pergunta do usuário (2027-01-02): “Gerência de skills e MCPs e componentes q
 
 Pergunta do usuário (2027-01-02): “Como a aprendizagem do bot vai interagir com o studio […] a memoria na vizualização vai ser atualizada automáticamente, más e as skills ?”.
 
-Fatos, lidos no código: gravar memória (`server/memory-store.ts`) ou skill (`server/skills.ts`) já avisa o Studio. O bot cria e melhora skills próprias ao revisar conversas (`server/skill-review.ts`), e o que vem de automação ou de conteúdo de fora só vira proposta (`server/routine-review-gate.ts`). O curador para a skill aprendida em 14 dias de trabalho sem uso e a arquiva em 30 ([2026-12-27-92](../../../docs/changes/registro/2026-12-27-92.md)). **Corrigido em 2027-01-02, depois da resposta do usuário:** só o curador nasce desligado. A revisão nasce ligada e aplica sozinha o que o bot aprendeu, com desfazer (`server/config.ts`, `skillReviewEnabled`; `docs/feature-flags.md`). O agente tinha dito a ele que as duas vinham desligadas, e a Q70 foi aceita com esse dado errado: volta a ele na aprovação da 04.
+Fatos, lidos no código: gravar memória (`server/memory-store.ts`) ou skill (`server/skills.ts`) já avisa o Studio. O bot cria e melhora skills próprias ao revisar conversas (`server/skill-review.ts`), e o que vem de automação ou de conteúdo de fora só vira proposta (`server/routine-review-gate.ts`). O curador para a skill aprendida em 14 dias de trabalho sem uso e a arquiva em 30 ([2026-12-27-92](../../../docs/changes/registro/2026-12-27-92.md)). **Corrigido em 2027-01-02, depois da resposta do usuário:** só o curador nasce desligado. A revisão nasce ligada e aplica sozinha o que o bot aprendeu, com desfazer (`server/config.ts`, `skillReviewEnabled`; `docs/feature-flags.md`). O agente tinha dito a ele que as duas vinham desligadas, e a Q70 foi aceita com esse dado errado: voltou a ele, que respondeu na Q82.
 
 | Q | Decisão |
 | --- | --- |
 | Q67 | A skill aprendida nasce ligada ao nó Skills, com a marca Aprendida, e acende quando melhora. O painel mostra texto, mudança, trabalho de origem, usos e a volta à versão anterior. Parada fica apagada; arquivada só aparece na lista. |
 | Q68 | O bot muda sozinho só o que ele aprendeu, com histórico e desfazer. Propõe, para uma pessoa aprovar, na skill do setor, da empresa ou obrigatória, e no que veio de automação ou de fora. Se os testes do bot falham depois da mudança, a versão anterior volta. |
 | Q69 | “Passar para o setor”, com revisão e sim do responsável e sem dados de clientes ou de pessoas. O Studio sugere quando bots do setor aprendem coisas parecidas. Filtro Aprendidas na Biblioteca. |
-| Q70 | Liga-se no nó Skills do bot ou do setor, com a herança das ferramentas: desligada, só propor ou automática. Padrão: só propor, com a limpeza ligada, depois da prova com o Claude real. O painel mostra os tokens gastos. |
+| Q70 | Liga-se no nó Skills do bot ou do setor, com a herança das ferramentas: desligada, só propor ou automática. **Padrão substituído pela Q82:** automática no que o próprio bot aprendeu. A limpeza liga depois da prova com o Claude real. O painel mostra os tokens gastos. |
 
 **Citação** (2027-01-02): às Q67 a Q70, “Todas recomendações”. Marca, histórico e controles entram na 04; a sugestão de passar ao setor, na 07.
 
