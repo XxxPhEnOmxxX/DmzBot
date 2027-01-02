@@ -1860,6 +1860,7 @@
   "settings.userBubbles.aria": "Colorir minhas mensagens com a cor do bot",
   "settings.advancedMode.title": "Modo avançado",
   "settings.advancedSetting": "Configuração avançada",
+  "details.title": "Detalhes",
   "settings.threadDisplay.title": "Conversas",
   "settings.threadDisplay.show": "Mostrar conversas",
   "settings.pinnedCircles.title": "Bots fixados como círculos",
