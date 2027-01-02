@@ -107,7 +107,7 @@ Fatos, lidos no código e nas ADRs, sem execução:
 | Q47 | Os outros veem nome, papel e disponibilidade. O resto do bot pessoal segue privado, também para administradores. Convidado aparece como “aguardando primeiro acesso”. Antes de desativar alguém, mostra o que fica sem responsável. |
 
 | Q48 | **Escolha do usuário:** “essas conexões devem ser possiveis visualizar por meio dos filtros de vizualização do studio”. A visão Conexões tem três filtros que se combinam: entre bots, entre bots e pessoas, e entre pessoas. Vê cada ligação quem já a vê hoje (`server/agent-links/view.ts`): quem participa e a administração; nunca o conteúdo. |
-| Q49 | O pedido chega com o que houve, o que o bot tentou, o que recomenda e o efeito de cada resposta; a aprovação mostra a ação exata. |
+| Q49 | **Escolha do usuário:** “como o pedido chega isso não deve ficar engessado más deve ser possível modar com instruções”. O padrão inicial traz o que houve, o que o bot tentou, o que recomenda e o efeito de cada resposta; as instruções do setor, do bot ou da pessoa mudam o que vem, a ordem e o detalhe. Parte fixa, recomendada pelo agente e dita ao usuário: a aprovação sempre mostra a ação exata, escrita pelo servidor. |
 | Q50 | A pessoa pode dizer “não é comigo”, repassar a outra da mesma ligação ou adiar; o prazo continua. |
 | Q51 | Ordens contrárias: o bot para aquela tarefa e pergunta a quem responde pelo setor. |
 | Q52 | Depois de respostas iguais, o bot propõe uma regra, que vale com o sim de quem cuida dele. Aprovação nunca vira regra sozinha. |
