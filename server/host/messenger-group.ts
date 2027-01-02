@@ -19,6 +19,8 @@ export interface MessengerGroupDeps {
   lines: Pick<WorkLinesHost, "registry" | "refusal">;
   channelName(channel: string): string | null;
   busy(bot: string, threadId: string): boolean;
+  /** The time zone of whoever answers for the group. */
+  zone?(conversation: string): string | undefined;
   now?(): number;
 }
 
@@ -51,7 +53,7 @@ const block = (name: string | null | undefined, text: string) =>
 const OURS = "messenger:";
 export const isGroupLine = ({ origin, source }: { origin: string; source: string }): boolean => origin === "group" && source.startsWith(OURS);
 
-export function createMessengerGroup({ db, refOf, store, lines, channelName, busy, now = Date.now }: MessengerGroupDeps) {
+export function createMessengerGroup({ db, refOf, store, lines, channelName, busy, zone, now = Date.now }: MessengerGroupDeps) {
   const channelOf = (conversation: string): string | null => {
     const channel = db.prepare("SELECT channel FROM conversations WHERE id = ? AND kind = 'group'").get(conversation)?.channel;
     return typeof channel === "string" ? channel : null;
@@ -101,7 +103,7 @@ export function createMessengerGroup({ db, refOf, store, lines, channelName, bus
         registry.openSession(line.id, made.threadId);
         return made.threadId;
       }
-      const title = sessionTitle(name, now(), store.tasks(botId).map((task) => task.title));
+      const title = sessionTitle(name, now(), store.tasks(botId).map((task) => task.title), zone?.(conversation));
       // "contact": someone from outside writes there. All that is closed to such a conversation is closed to this one.
       const task = store.createTask(botId, title, false, undefined, { kind: "contact", botId, name: bot.name, at: now() }, undefined, undefined, undefined,
         // Before it is shown to anybody: its line says who may read it.

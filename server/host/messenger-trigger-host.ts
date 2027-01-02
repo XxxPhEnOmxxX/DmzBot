@@ -34,7 +34,7 @@ export interface TriggerHostDeps {
   teamwork?(bot: string): boolean;
   /** What the mandate of the automation behind a turn says of one action. */
   mandate?(action: ActionAsk): MandateAnswer;
-  work: Pick<TriggerWorkDeps, "runs" | "lines" | "store" | "kept">;
+  work: Pick<TriggerWorkDeps, "runs" | "lines" | "store" | "kept" | "zone">;
   notice: TriggerOutageDeps["notice"];
   news: TriggerNewsDeps;
   /** For what is said in a group: whose it is, and whether it is of one of the channels' own accounts. */

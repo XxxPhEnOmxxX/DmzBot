@@ -19,7 +19,7 @@ afterEach(() => { vi.restoreAllMocks(); for (const clean of cleanups.splice(0).r
 let tick = 0;
 const order = (more: object = {}) => ({ event: "OrderChanged", eventId: `t${++tick}`, sentAt: "2026-12-22T12:00:00Z", order: { id: 7, status: "new", assigneeId: null, region: "north", updatedAt: "2026-12-22T12:00:00Z", ...more } });
 
-function world(edit?: (flow: FlowDocument) => void, damaged = false, kept?: (threadId: string) => boolean, guides?: (channel: string, bot: string) => boolean, subjectClosed?: (thread: string, event: string) => void) {
+function world(edit?: (flow: FlowDocument) => void, damaged = false, kept?: (threadId: string) => boolean, guides?: (channel: string, bot: string) => boolean, subjectClosed?: (thread: string, event: string) => void, zone?: (person: string) => string | undefined) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-channel-thread-")), clock = { now: Date.UTC(2026, 11, 22, 12) };
   const flow = flowOf("work-orders");
   edit?.(flow);
@@ -47,7 +47,7 @@ function world(edit?: (flow: FlowDocument) => void, damaged = false, kept?: (thr
       return task ?? null;
     },
   };
-  const threads = createEventChannelThreads({ channels, store: store as never, lines, ...(kept ? { kept } : {}), ...(guides ? { guides } : {}), ...(subjectClosed ? { subjectClosed } : {}), now: () => clock.now });
+  const threads = createEventChannelThreads({ channels, store: store as never, lines, ...(kept ? { kept } : {}), ...(guides ? { guides } : {}), ...(subjectClosed ? { subjectClosed } : {}), ...(zone ? { zone } : {}), now: () => clock.now });
   const send = (body: unknown) => channels.apply(channel, (known) => decide(channels.get(channel)!.flow, { body, header: () => undefined }, known));
   /** One notice, up to its batch. */
   const wake = (more: object = {}) => {
@@ -111,6 +111,12 @@ describe("the conversation of a subject", () => {
     clock.now += 60_000;
     threads.open(wake({ id: 5 }), "a");
     expect(bots[0]!.tasks.at(-1)!.title).toMatch(/ \d{2}:\d{2}$/);
+  });
+
+  it("is titled with the hour where the author of the channel is", () => {
+    const { threads, wake, bots, clock } = world(undefined, false, undefined, undefined, undefined, (person) => (person === "p_author" ? "Asia/Tokyo" : undefined));
+    threads.open(wake(), "a");
+    expect(bots[0]!.tasks[0]!.title).toContain(new Date(clock.now + 9 * HOUR).toISOString().slice(0, 16).replace("T", " "));
   });
 
   it("is titled by the channel and the hour, never by the subject", () => {
