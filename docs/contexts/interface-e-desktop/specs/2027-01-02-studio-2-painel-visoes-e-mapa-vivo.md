@@ -48,7 +48,7 @@ Saem o nó que abre no lugar e o `StudioPeek`.
 
 Atividade vira chave; Ligações vira Conexões; Demandas, Operação e Histórico não mudam.
 
-Conexões tem três filtros que se somam: entre bots, bots e pessoas, entre pessoas, pela espécie das duas pontas (bot pessoal conta como pessoa). As linhas são as de `view.links`, já recortadas por `linkViews` (`server/agent-links/view.ts`): quem participa e a administração, nunca o conteúdo.
+Conexões tem três filtros que se somam (o quarto, Pessoas e recursos, vem com a 14): entre bots, bots e pessoas, entre pessoas, pela espécie das duas pontas (bot pessoal conta como pessoa). As linhas são as de `view.links`, já recortadas por `linkViews` (`server/agent-links/view.ts`): quem participa e a administração, nunca o conteúdo.
 
 Chaves por tipo escondem setores, bots, pessoas ou cada um dos seis nós. O escondido continua na busca. Um setor escondido deixa os filhos no lugar dele.
 

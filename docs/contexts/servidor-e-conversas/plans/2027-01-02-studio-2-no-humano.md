@@ -14,7 +14,7 @@
 
 4. **Contrato e tabela** (R3). Novo `shared/person-link.ts`, `server/identity/person-links.ts`, `identity/db.ts` (próxima versão livre), `audit-events.ts`.
    - `type Ask = "doubt" | "approval" | "task" | "conversation"`; `type Command = "order" | "task"`
-   - `PersonLink { id; person; end: {kind:"bot"|"unit"; id}; asks: Ask[]; commands: Command[]; authority: Authority[]; hours: number; position: number; approveVia: Partial<Record<ActionClass, "channel">> }`
+   - `PersonLink { id; person; end: {kind:"bot"|"unit"; id}; asks: Ask[]; commands: Command[]; authority: Authority[]; hours: number; position: number; interrupt: boolean; interruptOffByPerson?: true; approveVia: Partial<Record<ActionClass, "channel">> }`
    - `chain(botId, ask): { person: string; link: string | null; skipped?: "invited" | "disabled" }[]`
 
    Teste: `server/identity/person-links.test.ts` “a unit's link reaches bots below, own links come first”.
@@ -25,7 +25,7 @@
 
    Testes: `server/demands/calls.test.ts` “silence walks the chain and authorizes nothing”, “the first of two answers wins”, “declining, forwarding, snoozing keeps the deadline”; e2e `server/demands-calls.e2e.test.ts` “a background bot asks and goes on with the answer”, com reinício.
 7. **Recurso opcional** (R8, A10). `demands/escalate.ts`, `host/demand-raises.ts`, `identity/unit-work.ts`, `studio/structure.ts` (`missingOf`), `AssemblyNote.tsx`. Teste: `escalate.test.ts` “a linked person replaces the raise, none keeps it”.
-8. **Avisos e formato** (R6, R12). `person-preferences.ts` (`summaryAt?: string[]`, `requestStyle?: string`), `app-settings/registry-preferences.ts`, `app-settings/permissions.ts`, novo `server/host/call-notices.ts`, `host/person-inbox.ts`, `demands/wake-prompt.ts`. Teste: `call-notices.test.ts` “urgent goes now, the rest together at their times”.
+8. **Avisos e formato** (R6, R12). `person-preferences.ts` (`summaryAt?: string[]`, `requestStyle?: string`), `app-settings/registry-preferences.ts`, `app-settings/permissions.ts`, novo `server/host/call-notices.ts`, `host/person-inbox.ts`, `demands/wake-prompt.ts`. Teste: `call-notices.test.ts` “only a link that may interrupt breaks the quiet hours”, “the rest go together at their times”.
 9. **Tela.** Linha e painel da ligação, cartão da chamada na caixa de entrada, espera na demanda: `StudioLines.tsx`, novos `src/components/studio/PersonLinkPanel.tsx` e `src/components/CallCard.tsx`, componentes atuais da caixa. Testes `.dom`; capturas.
 
 ## Entrega C — alçada (depois de B)
@@ -52,7 +52,7 @@
 
 16. **Ligações** (R13, A15). `server/identity/person-resources.ts`, `identity/db.ts`, `audit-events.ts`; operação `set_person_resource` com prévia. `type ResourceLevel = "consult" | "contribute" | "care"`; `levelOf(person, resource): { level: ResourceLevel; via: "member" | "members-link" | "person-link" } | null`. Teste: `person-resources.test.ts` “a member consults and contributes by default, and loses it on leaving”.
 17. **Ferramenta do bot pessoal** (R14, R15, A16, A17). `server/drivers/agents-catalog.ts` e goldens (`sector`), `server/routes/internal-sector.ts`, `server/host/person-sector-host.ts`. Cada ação chama a rota ou operação que já existe, com a autoridade da pessoa do turno; Informações entram com a 09. Testes: `internal-sector.test.ts` “only the person's own turn”, “outside content never acts”, “replacing asks first”; e2e `server/person-sector.e2e.test.ts`.
-18. **Tela.** Nível no painel da ligação e no painel do setor (“Membros podem”): `PersonLinkPanel.tsx`, novo `panel/MembersMay.tsx`. Testes `.dom`; capturas.
+18. **Tela.** Nível no painel da ligação e no painel do setor (“Membros podem”): `PersonLinkPanel.tsx`, novo `panel/MembersMay.tsx`. Quarto filtro de Conexões, `"person-resource"` em `StudioPrefs.links` (`shared/studio-prefs.ts`, `lib/studio/views.ts`, `StudioTopBar.tsx`), com as linhas recortadas no servidor. Testes `.dom` e `person-resources.test.ts` “only the person and who manages the resource read a link”; capturas. (R16, A18)
 
 ## Ordem e paralelo
 

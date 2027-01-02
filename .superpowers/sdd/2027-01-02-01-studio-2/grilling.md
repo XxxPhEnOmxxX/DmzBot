@@ -217,6 +217,17 @@ Pergunta do usuário (2027-01-02): “Oque mais que é comfigurado com toogles o
 
 **Citação** (2027-01-02): “Todas recomendações más antes eu quero ver uma coisa sobre o design dos nós e conexões no studio eu quero que seja no formato bola ou quadrado com cantos arredondados e isso deve ser configurável” e, depois do protótipo, “Todas recomendações em seguida eu quero que liste aqui quais serão as mudanças do roadmap”.
 
+## Ajustes depois da releitura (Q102 a Q105)
+
+| Pergunta | Decisão |
+| --- | --- |
+| Q102 | O e-mail das pessoas sai de todas as saídas, não só da lista. |
+| Q103 | O bot deixa de receber o e-mail dos membros quando a pessoa por quem age não administra pessoas. |
+| Q104 | Ligação de pessoa com recurso aparece num quarto filtro de Conexões, “Pessoas e recursos”; o que todo membro tem fica no painel do setor. |
+| Q105 | Quem decide o que interrompe o silêncio é a ligação, desligada de fábrica, e a pessoa a desliga; nunca o bot. Completa a Q53. |
+
+**Citação** (2027-01-02): “Todas recomendações, tem mais alguma coisa pra ser ajustar nas mudanças ?” (Q102 e Q103) e “Todas recomendações” (Q104 e Q105).
+
 ## Confirmação
 
 2027-01-02. À lista com o resumo final, os cinco itens, os temas futuros e as Q34 e Q35, o usuário respondeu: “Todas recomendações”. A confirmação é do entendimento: cada etapa de código tem especificação e plano próprios, com a aprovação dele.
