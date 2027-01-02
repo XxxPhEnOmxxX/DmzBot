@@ -772,8 +772,8 @@ export class ProviderRegistry {
     for (const instanceId of this.retries.keys()) this.stopRetry(instanceId);
     for (const { off } of this.turns.values()) off();
     this.turns.clear();
+    // The entries stay: a stopping server still takes messages, and asks here which AI each is for (server/index.ts, toEngine).
     await Promise.allSettled(this.instances().map((i) => i.dispose()));
-    this.byId.clear();
     this.cliByInstance.clear();
     this.lastSnapshots.clear();
     this.lastAuth.clear();

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
-import { closeEach, createGracefulShutdown } from "./graceful-shutdown.ts";
+import { closeEach, createGracefulShutdown, createOpenWrites } from "./graceful-shutdown.ts";
 
 describe("createGracefulShutdown", () => {
   it("waits for capability and provider cleanup and only starts once", async () => {
@@ -49,6 +49,29 @@ describe("createGracefulShutdown", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("the requests still being answered", () => {
+  const answer = () => { let end = () => {}; return { once: (_event: "close", done: () => void) => { end = done; }, end: () => end() }; };
+
+  it("are waited for after the cleanup, and reads are not", async () => {
+    const writes = createOpenWrites(), sent = answer(), exit = vi.fn(), cleaned = vi.fn();
+    writes.track("GET", answer());
+    await writes.answered();
+    writes.track("POST", sent);
+    createGracefulShutdown({ cleanup: [cleaned], last: () => writes.answered(), exit, timeoutMs: 5_000 })();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(cleaned).toHaveBeenCalledOnce();
+    expect(exit).not.toHaveBeenCalled();
+    sent.end();
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
+  });
+
+  it("hold the server only so long", async () => {
+    const writes = createOpenWrites();
+    writes.track("POST", answer());
+    await expect(writes.answered(10)).resolves.toBeUndefined();
   });
 });
 
