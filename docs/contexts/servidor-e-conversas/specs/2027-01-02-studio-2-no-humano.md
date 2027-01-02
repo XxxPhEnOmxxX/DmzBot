@@ -109,7 +109,7 @@ Com pessoa ligada para o motivo, a chamada substitui a subida. Sem ligação, `e
 | --- | --- |
 | `GET/POST /api/person-links`, `POST /api/person-links/:id/{limit,end,ask-removal}` | Ler: a pessoa, quem cuida do bot ou setor, administração. Criar: U2. |
 | `GET /api/calls` | Só as chamadas da própria pessoa. |
-| `POST /api/calls/:id` | Só quem foi chamado (`answer`, `allow`, `refuse`, `decline`, `forward`, `snooze`, `take`); outro recebe 404. Só sessão web. |
+| `POST /api/calls/:id` | Só quem foi chamado (`answer`, `allow`, `refuse`, `decline`, `forward`, `snooze`, `take`); outro recebe 404. Só sessão web; o `allow` e o `refuse` pelo canal não passam por esta rota, e sim pelo mensageiro, com o código (“Por onde se autoriza”). |
 
 O Studio usa `set_person_link` e `end_person_link`, com prévia; o bot configura por conversa, com a autoridade de quem pediu.
 

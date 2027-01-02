@@ -1,10 +1,12 @@
 # 2027-01-01-02 — O e-mail das pessoas vai só a quem as administra
 
-**Situação:** proposta, espera a aprovação do usuário.
+**Situação:** aprovada pelo usuário em 2027-01-02.
 
 [Preparo](../../../../.superpowers/sdd/2027-01-01-02-email-no-diretorio/preparo.md), conferido no código em 2027-01-02. Já decidido em 2026-12-31: o e-mail vai a quem tem `people.manage` e à própria pessoa, e a web usa a chave.
 
-## Só o usuário decide
+## Decisão do usuário
+
+Vale a recomendação das duas. **Citação** (2027-01-02): “Todas recomendações, tem mais alguma coisa pra ser ajustar nas mudanças ?”.
 
 1. **Todas as saídas ou só a lista de pessoas?** Recomendado: todas as da tabela, senão o e-mail continua saindo por outro caminho.
 2. **O bot também deixa de receber o e-mail dos membros do grupo?** Recomendado: sim, quando a pessoa por quem ele age não tem `people.manage`.

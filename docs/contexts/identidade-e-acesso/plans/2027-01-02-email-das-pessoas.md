@@ -1,6 +1,6 @@
 # 2027-01-01-02 — Plano: o e-mail das pessoas vai só a quem as administra
 
-**Situação:** proposta, espera a aprovação do usuário.
+**Situação:** aprovada pelo usuário em 2027-01-02.
 
 [Spec](../specs/2027-01-02-email-das-pessoas.md). Fase 4 do [roadmap](../../../changes/decisions/2027-01-02-roadmap-de-execucao.md), antes da 2027-01-02-14 A. Sem dependência, migração ou exclusão de dados.
 

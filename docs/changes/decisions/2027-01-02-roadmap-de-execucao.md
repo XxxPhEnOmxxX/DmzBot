@@ -34,7 +34,6 @@ Mudou em relação ao anterior: a fase 4 virou duas (montar e pessoas) e a 6 vir
 
 | Item | Trava | Quem resolve |
 | --- | --- | --- |
-| Aprovação da [especificação](../../contexts/identidade-e-acesso/specs/2027-01-02-email-das-pessoas.md) e do plano da 2027-01-01-02 | a entrada dela na fase 4 | usuário |
 | Ligar as demandas no site de testes | experimentar a 14 B a D | já aprovado, no fim da fase 5 |
 | Ligar as demandas em todos | uso real da 14 B a D e dos resultados da 06 | usuário, depois de experimentar |
 | Prova do Telegram e do WhatsApp e conferência do disco | os dois no catálogo da 04 | QA e usuário; sem isso a 04 segue sem eles |

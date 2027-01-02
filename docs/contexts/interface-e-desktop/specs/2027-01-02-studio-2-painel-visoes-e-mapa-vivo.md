@@ -75,7 +75,7 @@ Cada nó é uma **bola** ou um **quadrado de cantos arredondados** (raio de 28% 
 - A linha encosta na borda da forma, na altura do centro dela; as colunas se alinham pelo centro. “+”, contagem e marca de problema ficam na borda. O balão de atividade não cobre o nome de outro nó.
 - O formato nunca é o único sinal da espécie: o ícone e o rótulo acessível a dizem.
 
-Cada pessoa escolhe, no botão **Formato** do mapa, para todos os nós ou por grupo. Quem tem `org.manage` define o padrão da empresa, que vale, grupo a grupo, para quem não escolheu. “Usar o padrão da empresa” apaga a escolha própria. Trocar o formato não move nenhum nó.
+Cada pessoa escolhe, no botão **Formato** do mapa, para todos os nós ou por grupo. Quem tem `org.manage` define o padrão da empresa, que vale, grupo a grupo, para quem não escolheu. No mesmo menu, essa pessoa tem “Definir como padrão da empresa”; para todos, “Usar o padrão da empresa” apaga a escolha própria. Trocar o formato não move nenhum nó.
 
 ### Preferências de cada pessoa
 

@@ -12,7 +12,7 @@ Respondido em 2027-01-02: vale a recomendação de cada linha. **Citação** (20
 | --- | --- | --- |
 | Gastar com o Claude real para medir os bots ligando notas? (mesma autorização da prova da 04) | Sim: 3 bots de teste por 7 dias, dentro da verba de qualidade. | Chave desligada em todos. |
 
-Resolvido sem pergunta nova: simulação própria, sem `d3-force`; ligar para todos só se as metas da [Medição](#ligar-sozinho-e-medição) passarem (Q32); a memória do setor segue lida por quem já pode hoje, `bots.manage` (Q33).
+Resolvido sem pergunta nova: simulação própria, sem `d3-force`; ligar para todos só se as metas da [Medição](#ligar-sozinho-e-medição) passarem (Q32); a memória do setor é lida por quem já pode hoje, `bots.manage` (Q33), e por quem a Q91 ligou a ela: o que a pessoa já consulta pelo bot, também abre no grafo.
 
 ## Objetivo e experiência
 
@@ -40,7 +40,7 @@ Fora: grafo único da empresa; posição salva; memória de sala e notas de conv
 | Rota | Quem | O que volta |
 | --- | --- | --- |
 | `GET /api/bots/:id/memory/graph` | linha `base`; o handler confere | camada comum se `bots.manage` ou responde pelo bot (como `/memory`), nunca a do bot pessoal de outra pessoa ativa (`BotVisibility.bot`, `server/bot-visibility.ts`); camada `mine` se vê o bot (como `/memory/mine`); nenhuma das duas, 404 |
-| `GET /api/team-memory/graph?unit=` | `bots.manage`, como `/api/team-memory` | entradas do setor |
+| `GET /api/team-memory/graph?unit=` | `bots.manage`, como `/api/team-memory`, ou quem tem a memória do setor ligada a si pela [14](2027-01-02-studio-2-no-humano.md#ligação-com-recurso-q91-a-q95) | entradas do setor; só “cuidar” recebe `writable: true` |
 
 Resposta única, `{ notes, links, sources, truncated }`, sem o texto das notas. Contagens e ligações saem só das camadas do pedinte: nota de outra pessoa não entra em número, aresta nem citação. O texto vem das rotas atuais de arquivo.
 

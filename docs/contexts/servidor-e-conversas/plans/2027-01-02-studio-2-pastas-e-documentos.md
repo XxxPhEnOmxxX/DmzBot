@@ -9,7 +9,7 @@
 **A1. Pasta por setor** (R1, R4)
 - `server/host/team-files.ts`: `TeamFilesOptions { root: string; activityPath: string; cap?: number; uploadMax?: number }`; `team-files-host.ts` ajusta a chamada.
 - `server/host/unit-files.ts` (novo): `createUnitFiles({ dataDir, reach }): { of(unitId: string): TeamFiles; forBot(botId: string): { unitId: string; name: string; source: string }[]; mayRead(auth, unitId): boolean; mayWrite(auth, unitId): boolean; archive(unitId, path, actor): string; restore(unitId, id, actor): void }`. `reach(botId): string[]` vem da 05.
-- Testes: `server/host/unit-files.test.ts` › "outro setor não lê", "atalho e .. recusados", "arquivar e restaurar", "teto".
+- Testes: `server/host/unit-files.test.ts` › "outro setor não lê", "atalho e .. recusados", "arquivar e restaurar", "substituir guarda a versão anterior", "membro não substitui o de outro", "teto".
 
 **A2. Rotas** (R2)
 - `server/routes/team-files.ts`: extrair os handlers para receber a pasta; `server/routes/unit-files.ts` (novo); `shared/team-files.ts` (`indexState?: "ready" | "partial" | "unsupported" | "failed" | "pending"`).

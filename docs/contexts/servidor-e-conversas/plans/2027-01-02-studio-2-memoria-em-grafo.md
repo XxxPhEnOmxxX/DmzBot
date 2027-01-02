@@ -14,7 +14,7 @@
 **T2. Rotas** (R2, R4, A1, A2)
 - `server/routes/memory-graph.ts` (novo): `createMemoryGraphRoutes(deps: { bot(id); mayReadCommon(auth, botId): boolean; ownLayer(auth, botId): string | null; teamMemory: Pick<TeamMemory, "list"> })`.
 - `server/identity/route-permissions.ts` (linha `base`, antes de `/api/bots/:id/*`) e uma linha em `server/index.ts`.
-- Teste: `server/routes/memory-graph.test.ts` › "outra pessoa não conta a camada pessoal", "responsável vê a comum", "sem acesso é 404", "setor só com bots.manage".
+- Teste: `server/routes/memory-graph.test.ts` › "outra pessoa não conta a camada pessoal", "responsável vê a comum", "sem acesso é 404", "setor com bots.manage ou pelo nível ligado na 14; só cuidar escreve" (`levelOf`, de `server/identity/person-resources.ts`).
 
 **T3. Simulador** (R5, A5)
 - `src/lib/memory-graph/sim.ts`: `createSim(nodes: SimNode[], links: SimLink[]): { step(): number; positions(): Float32Array; pin(id: string, x: number, y: number): void; release(id: string): void }`.
