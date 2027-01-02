@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
+import { RECENT_WORK_INTRO,
   botThreads,
   parseSince,
   parseUntil,
@@ -11,6 +11,7 @@ import {
   whenLabel,
   type RecentWorkStore,
 } from "./recent-work.ts";
+import { RECALL_OPEN } from "./recall.ts";
 import type { GroupRecord, TaskRecord } from "./store.ts";
 
 const task = (threadId: string, title: string): TaskRecord => ({ threadId, title, createdAt: 1, resumeCursors: {} } as TaskRecord);
@@ -163,4 +164,9 @@ describe("parseUntil", () => {
     expect(parseUntil("soon", now)).toBeNull();
     expect(parseUntil("", now)).toBeNull();
   });
+});
+
+// 2027-01-01-14: "there is no pause", said before the tool was found, was repeated in new conversations without a try.
+it("says, wherever the bot's earlier words come back, that what it once could not do is to be tried again", () => {
+  for (const text of [RECENT_WORK_INTRO, RECALL_OPEN]) expect(text).toMatch(/could not do.*may have changed.*Look for the tool again and try/);
 });

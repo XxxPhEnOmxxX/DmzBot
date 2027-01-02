@@ -4,7 +4,9 @@
 // then held, so the try after that hour, refused again, is the same stretch.
 import { readFileSync } from "node:fs";
 
+import type { ServerText } from "../shared/server-text.ts";
 import { writeFileAtomic } from "./atomic.ts";
+import { noticeFailure } from "./chat-notices.ts";
 import { resetClock } from "./limit-failover.ts";
 import { UNNAMED_LIMIT_MS } from "./limit-resets.ts";
 
@@ -35,14 +37,15 @@ export function limitNoticeText(facts: LimitNoticeFacts, timeZone?: string): str
     : `${what}, so ${facts.bot} waits: no backup you chose can take over.`;
 }
 
-/** "Claude is signed out on the Cloud. Sign in again in Settings → AI to keep using it.", and who carries on meanwhile
- * when a backup the person chose does. */
-export function signedOutNoticeText(facts: { engine: string; bot: string; backup?: string; where: string; stuck?: readonly string[] }): string {
-  if (facts.backup) return `${facts.engine} is signed out ${facts.where}, so ${facts.bot} is using ${facts.backup} meanwhile. Sign in again in Settings → AI to keep using ${facts.engine}.`;
-  const stuck = facts.stuck ?? [];
-  const shown = stuck.length > 3 ? `${stuck.slice(0, 3).join(", ")} and ${stuck.length - 3} more`
-    : stuck.length > 1 ? `${stuck.slice(0, -1).join(", ")} and ${stuck.at(-1)}` : stuck[0];
-  return `${facts.engine} is signed out ${facts.where}. Sign in again in Settings → AI to keep using it.${stuck.length ? ` Until then ${shown} can't run: ${stuck.length === 1 ? "it has" : "they have"} no backup.` : ""}`;
+/** That an AI is signed out, or that the provider refused the token the server holds for it (`token`), what the person does
+ * about it, and who carries on meanwhile or which bots (`stuck`) cannot. */
+export function signedOutNotice(facts: { engine: string; bot: string; backup?: string; token?: boolean; stuck?: readonly string[] }): { message: string; text: ServerText } {
+  const { engine, bot, backup } = facts, stuck = facts.stuck ?? [], what = facts.token ? "tokenRefused" : "signedOut";
+  if (backup) return noticeFailure(`chat.notice.${what}Backup`, { engine, bot, backup });
+  if (!stuck.length) return noticeFailure(`chat.notice.${what}Again`, { engine });
+  const bots = stuck.slice(0, 3).join(", ");
+  if (stuck.length > 3) return noticeFailure(`chat.notice.${what}StuckMore`, { engine, bots, count: stuck.length - 3 });
+  return noticeFailure(stuck.length === 1 ? `chat.notice.${what}StuckOne` : `chat.notice.${what}Stuck`, { engine, bots });
 }
 
 export class LimitNotices {

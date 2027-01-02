@@ -1,4 +1,4 @@
-import { type ServerToolText } from "../../shared/server-text.ts";
+import { type ServerText, type ServerToolText } from "../../shared/server-text.ts";
 // When the AI a bot runs on reaches its usage limit, or is signed out, the bot carries on with a backup the person chose
 // until that limit resets or the AI is signed in again, without anyone being asked, and the person hears it once
 // for that stretch. What is held (an engine's limit on the reset clock, one model's own limit, a sign-in that expired)
@@ -13,7 +13,7 @@ import { readyToRun, signedOut as statusSignedOut, type DefaultSelectionContext,
 import { engineFailureKind } from "../drivers/engine-errors.ts";
 import { classifyError } from "../drivers/retry.ts";
 import { failoverLine, limitBackupAllowed, signedOutLine, type LimitFailover } from "../limit-failover.ts";
-import { LimitNotices, limitNoticeText, signedOutNoticeText } from "../limit-notices.ts";
+import { LimitNotices, limitNoticeText, signedOutNotice } from "../limit-notices.ts";
 import { UNNAMED_LIMIT_MS } from "../limit-resets.ts";
 import { redactSecretsInText } from "../redact.ts";
 import type { ModelSelection } from "../../shared/wire.ts";
@@ -75,8 +75,8 @@ export interface LimitTakeoverDeps {
   record(failover: LimitFailover): void;
   /** DMZ_QUOTA_SWITCH: off, nothing carries on by itself. */
   enabled?(): boolean;
-  /** Where the AIs run, for the sign-out notice: "on the Cloud", "on this computer". */
-  where?: string;
+  /** The server holds this AI's subscription token: what was refused is the token, and no sign-in on this computer. */
+  tokenHeld?(instanceId: string): boolean;
   /** The AI's status, as last read, says it is signed out. */
   signedOutNow?(instanceId: string): boolean;
   /** A sign-out was first noticed: what the app shows of that AI's sign-in is read again. */
@@ -241,9 +241,14 @@ export function createLimitTakeover(deps: LimitTakeoverDeps) {
   const refusedName = (from: ModelSelection, scope: TakeoverScope) => (scope === "model" || scope === "credits"
     ? `${deps.engineName(from.instanceId)} ${from.model}` : deps.engineName(from.instanceId));
 
+  const tokenHeld = (instanceId: string): boolean => deps.tokenHeld?.(instanceId) === true;
+  /** What the failed turn's own row says of an AI that refused its sign-in, in place of the provider's words. */
+  const refusedText = (instanceId: string): ServerText =>
+    ({ key: tokenHeld(instanceId) ? "chat.notice.engineTokenRefused" : "chat.notice.engineSignedOut", params: { name: deps.engineName(instanceId) } });
+
   /** Once for this stretch of `from`'s limit or sign-out, and for a sign-out again every SIGNED_OUT_REPEAT_MS: which AI carries
    * on for `bot` meanwhile, or that it waits. The words told, or null when there is nothing to say now. */
-  const tell = (bot: Bot, from: ModelSelection, facts: { resetsAt?: number; scope?: TakeoverScope; backup?: ModelSelection }): string | null => {
+  const tell = (bot: Bot, from: ModelSelection, facts: { resetsAt?: number; scope?: TakeoverScope; backup?: ModelSelection }): { message: string; text?: ServerText } | null => {
     const scope = facts.scope ?? "engine";
     const signOut = scope === "signed-out";
     const first = notices.first(bot.id, limitedKey(from, scope), signOut ? now() + SIGNED_OUT_STRETCH_MS : facts.resetsAt);
@@ -251,10 +256,10 @@ export function createLimitTakeover(deps: LimitTakeoverDeps) {
     if (!first && !scheduled) return null;
     const backup = facts.backup ? { backup: label(facts.backup, from) } : {};
     const stuck = signOut && !facts.backup ? (deps.botsOn?.(from.instanceId) ?? []).filter((one) => backups(one.id, one.modelSelection, "signed-out", approvalModeFor(one)).length === 0).map((one) => one.name) : [];
-    const text = signOut ? signedOutNoticeText({ engine: refusedName(from, scope), bot: bot.name, where: deps.where ?? "on this computer", ...backup, ...(stuck.length ? { stuck } : {}) })
-      : limitNoticeText({ engine: refusedName(from, scope), bot: bot.name, ...(facts.resetsAt ? { resetsAt: facts.resetsAt } : {}), ...(scope === "credits" ? { credits: true } : {}), ...backup });
-    deps.tell(bot, text);
-    return text;
+    const told = signOut ? signedOutNotice({ engine: refusedName(from, scope), bot: bot.name, token: tokenHeld(from.instanceId), ...backup, ...(stuck.length ? { stuck } : {}) })
+      : { message: limitNoticeText({ engine: refusedName(from, scope), bot: bot.name, ...(facts.resetsAt ? { resetsAt: facts.resetsAt } : {}), ...(scope === "credits" ? { credits: true } : {}), ...backup }) };
+    deps.tell(bot, told.message);
+    return told;
   };
 
   /** A conversation of `botId` moved from `from` to `to` because `from` was limited or signed out; it goes back once
@@ -297,7 +302,7 @@ export function createLimitTakeover(deps: LimitTakeoverDeps) {
     const told = tell(bot, from, { ...facts, backup: to });
     const line = facts.scope === "signed-out" ? signedOutLine(refusedName(from, facts.scope), label(to, from))
       : failoverLine(refusedName(from, facts.scope), label(to, from), facts.resetsAt);
-    return [{ name: `recovery: ${line}`, ok: true, ...(facts.scope === "signed-out" ? { nameCode: "chat.notice.failoverSignedOut", nameParams: { from: refusedName(from, facts.scope), to: label(to, from) } } : {}) }, ...(told && facts.scope === "signed-out" ? [{ name: `notice: ${told}`, ok: true, setup: true }] : [])];
+    return [{ name: `recovery: ${line}`, ok: true, ...(facts.scope === "signed-out" ? { nameCode: "chat.notice.failoverSignedOut", nameParams: { from: refusedName(from, facts.scope), to: label(to, from) } } : {}) }, ...(told && facts.scope === "signed-out" ? [{ name: `notice: ${told.message}`, ...(told.text ? { nameCode: told.text.key, nameParams: told.text.params } : {}), ok: true, setup: true }] : [])];
   }
 
   return {
@@ -353,6 +358,7 @@ export function createLimitTakeover(deps: LimitTakeoverDeps) {
     /** A turn of a room that runs on `to` while `from` is held: the person hears it once, and these are the rows the room
      * shows. Nothing is recorded to go back, since the member's own AI is tried again on its next turn. */
     carryOnRows,
+    refusedText,
     /** True once per bot for each stretch of this limit or sign-out: the one incident its lead is told about, not one per
      * refused turn. */
     firstIncident(botId: string, from: ModelSelection, scope: TakeoverScope = "engine", resetsAt?: number): boolean {

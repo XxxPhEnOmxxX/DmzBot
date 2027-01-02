@@ -26,7 +26,7 @@ const NOBODY: readonly string[] = [];
 
 /** The button, the message bar and the summary of what was sent, over the map. `bots` are those given, with the ones the
  * message goes to marked; `close` is there while the bar is, for useEscapeLayers. */
-export function useStudioTalk({ who, shown, chatOpen, tree, chosen, onTake, list, bots, above, onOpen }: {
+export function useStudioTalk({ who, shown, chatOpen, tree, chosen, onTake, list, bots, above, onOpen, onSent }: {
   /** Whose the draft and the messages are. */
   who: string;
   /** The map is on the screen, not under the conversation. */
@@ -43,6 +43,8 @@ export function useStudioTalk({ who, shown, chatOpen, tree, chosen, onTake, list
   /** Over the bar, on the same foot of the map. */
   above?: ReactNode;
   onOpen: (botId: string) => void;
+  /** The one bot a message has just gone to: its conversation that got it opens, whichever the bot would open to. */
+  onSent: (botId: string) => void;
 }) {
   const [open, setOpen] = useState(false), [targets, setTargets] = useState(NOBODY);
   const sent = useStudioSend(who), opener = useRef<HTMLButtonElement>(null), back = useRef(false);
@@ -79,7 +81,7 @@ export function useStudioTalk({ who, shown, chatOpen, tree, chosen, onTake, list
     {above}
     {sent.told && <div className="w-full max-w-[560px]"><SendSummary sends={sent.sends} bots={list} onAgain={sent.again} onOpen={onOpen} onClose={sent.close} /></div>}
     {open ? <StudioComposer draftId={`studio:${who}`} places={places} onTake={onTake} list={list} teams={teams} onTargets={setTargets} onClose={() => setOpen(false)} onLeave={close}
-      onSend={(botIds, text, focus) => { sent.send(botIds, list, text, focus); if (botIds.length === 1) onOpen(botIds[0]!); }} />
+      onSend={(botIds, text, focus) => { sent.send(botIds, list, text, focus); if (botIds.length === 1) onSent(botIds[0]!); }} />
       : <button ref={opener} type="button" data-studio-talk onClick={() => setOpen(true)} className="popover-surface flex h-10 max-w-[min(320px,100%)] items-center gap-2 rounded-full border border-hairline bg-menu px-4 text-[13px] font-medium text-ink hover:bg-menu-hover">
         <MessageCircle size={16} aria-hidden className="shrink-0" />
         <span className="truncate">{label}</span>
