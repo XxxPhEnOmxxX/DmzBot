@@ -14,7 +14,7 @@
 
 4. **Contrato e tabela** (R3). Novo `shared/person-link.ts`, `server/identity/person-links.ts`, `identity/db.ts` (próxima versão livre), `audit-events.ts`.
    - `type Ask = "doubt" | "approval" | "task" | "conversation"`; `type Command = "order" | "task"`
-   - `PersonLink { id; person; end: {kind:"bot"|"unit"; id}; asks: Ask[]; commands: Command[]; authority: Authority[]; hours: number; position: number; approveVia: "web" | "channel" }`
+   - `PersonLink { id; person; end: {kind:"bot"|"unit"; id}; asks: Ask[]; commands: Command[]; authority: Authority[]; hours: number; position: number; approveVia: Partial<Record<ActionClass, "channel">> }`
    - `chain(botId, ask): { person: string; link: string | null; skipped?: "invited" | "disabled" }[]`
 
    Teste: `server/identity/person-links.test.ts` “a unit's link reaches bots below, own links come first”.
@@ -40,7 +40,7 @@
     - `mandates.answer(id, allow, person, via?: { link: string })`; o uso reconfere.
 
     Testes: `authority-cover.test.ts` “what cannot be checked is not covered”; `authority.test.ts` “a delegated yes runs once and never beyond either person”.
-12. **Registro e web** (A9). `audit-events.ts`, `routes/calls.ts`, `host/messenger-asks.ts` (cartão de chamada só com a ligação em `approveVia: "channel"`, e nunca de pagamento, exclusão ou acesso), `PersonLinkPanel.tsx`, `CallCard.tsx`. Teste: e2e `server/demands-delegated-yes.e2e.test.ts` “recorded; from a messenger only when the link allows it, never a payment, deletion or access”.
+12. **Registro e web** (A9). `audit-events.ts`, `routes/calls.ts`, `host/messenger-asks.ts` (cartão de chamada só para classe com o canal ligado em `approveVia`, com código de uso único), `PersonLinkPanel.tsx`, `CallCard.tsx`. Teste: e2e `server/demands-delegated-yes.e2e.test.ts` “recorded; from a messenger only for a class the link opens, with its code; a bare yes does nothing”.
 
 ## Entrega D — conversa, ordens, regra, assuntos (depois de B)
 

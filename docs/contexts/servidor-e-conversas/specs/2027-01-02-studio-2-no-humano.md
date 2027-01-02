@@ -12,7 +12,7 @@ Respondido em 2027-01-02: U1 e U2, a recomendação; U3, escolha dele. **Citaç�
 | --- | --- | --- |
 | U1. As chamadas dependem das demandas, e `features.singleLine` nasce desligada (`server/config.ts`). Só o usuário a liga, depois do gate verde e do teste dele no site de testes ([decisão](../../../changes/decisions/2026-12-27-chave-da-linha-unica.md)); a Q76, que a ligaria por padrão, foi cancelada por ele. Ligar? | Sim: primeiro só no site de testes, para ele experimentar, e em todos depois do sim dele. | As entregas B a D entram na `main` sem efeito com a chave desligada. |
 | U2. Além da administração, quem cuida do bot ou setor pode ligar uma pessoa a ele, sem o aceite dela? | Sim; a pessoa é avisada e pode pedir a retirada. | Só a administração, como na ADR 0038. |
-| U3. Toda autorização dada pelo pedido de outro só na web? | **Escolha do usuário:** “isso deve ser configurável”. Cada ligação diz se a pessoa também autoriza pelo canal. | Nasce só na web. |
+| U3. Toda autorização dada pelo pedido de outro só na web? | **Escolha do usuário:** “isso deve ser configurável”. Cada ligação diz se a pessoa também autoriza pelo canal; à Q95, “isso deve ser configurável se irá permitir a aprovação via web ou via algum canal de inetração”, o que inclui pagamento, exclusão e acesso e substitui a Q40. | Nasce só na web. |
 
 Resolvido sem pergunta nova: quem autoriza vê os argumentos exatos daquela ação (Q49); quem aceita assumir uma conversa lê a linha dela enquanto a segura, com registro, porque assumir exige ler (Q38), e a Q37 continua valendo para todo o resto; avisos agrupados às 09:00 e 14:00, no fuso da pessoa, mudáveis por ela (Q53). A alçada em espera de automação (ADR 0021) fica fora desta mudança.
 
@@ -69,7 +69,7 @@ Cada entrada de `authority` tem a classe (`write`, `send-pay`, `delete`, `grant-
 
 **Registro.** Auditoria `agents.approval-delegated` (quem pediu, quem autorizou, ligação, ferramenta, classe, valor, resposta) e o evento `authorized` na demanda.
 
-**Por onde se autoriza.** Cada ligação tem `approveVia: "web" | "channel"`, padrão `web`: o canal leva só o aviso e o endereço. Com `channel`, a pessoa também responde pelo canal vinculado à conta dela, em conversa direta, com a mesma conferência no sim e no uso. Pagamento (`movesMoney`), exclusão e acesso seguem só na web em qualquer caso (Q40). Ligar `channel` é ampliar: pede a prévia, que avisa que um pagamento de nome neutro não é reconhecido.
+**Por onde se autoriza.** Cada ligação diz, por classe de ação (`write`, `send-pay`, `delete`, `grant-access`), se a pessoa autoriza só na web ou também pelo canal (`approveVia`). Tudo nasce só na web: o canal leva o aviso e o endereço. Ligado o canal, ela responde pela conta de canal vinculada a ela, em conversa direta, com um código curto que vem na mensagem junto da ação exata; um “sim” solto não autoriza. Valem a mesma conferência no sim e no uso, a alçada e o teto. Ligar o canal é ampliar: pede a prévia, que avisa que quem estiver com o aparelho desbloqueado poderá autorizar. Senha, chave e conexão de conta não são aprovação e nunca passam pelo canal.
 
 ### Conversa, ordens, regra e bot pessoal
 
@@ -110,7 +110,7 @@ O Studio usa `set_person_link` e `end_person_link`, com prévia; o bot configura
 | R4 ordem e prazo | A4: sem resposta, passa pela ordem até o responsável, e nada é autorizado. |
 | R5 ações e concorrência | A5: duas respostas simultâneas, vale uma, a outra recebe 409; “não é comigo”, repassar e adiar. |
 | R6 avisos | A6: urgente sai no silêncio; dois comuns saem juntos no horário. |
-| R7 alçada | A7: acima do teto, valor ausente, lote, comando e pagamento sem teto não são delegáveis; dentro, passa uma vez. A8: permissão retirada entre o sim e o uso impede; quem pediu sem permissão impede. A9: registro completo; pelo canal só se autoriza com a ligação em `channel`, e nunca pagamento, exclusão ou acesso. |
+| R7 alçada | A7: acima do teto, valor ausente, lote, comando e pagamento sem teto não são delegáveis; dentro, passa uma vez. A8: permissão retirada entre o sim e o uso impede; quem pediu sem permissão impede. A9: registro completo; pelo canal só se autoriza a classe ligada para ele, com o código da mensagem. |
 | R8 recurso opcional | A10: grupo só com bot de recurso se comporta como hoje; com pessoa ligada, sem demanda filha. |
 | R9 passagem | A11: lê só aquela linha, até devolver. |
 | R10 ordens e regra | A12: conflito para e chama; três iguais propõem; aprovações nunca. |

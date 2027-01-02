@@ -185,7 +185,7 @@ Pergunta do usuário (2027-01-02): “Oque mais que é comfigurado com toogles o
 | Q84 | O responsável de setor cadastra MCP só por endereço remoto. |
 | Q85 | As demandas ligam primeiro só no site de testes; para todos, só com novo sim. |
 | Q86 | Quem cuida do bot liga uma pessoa a ele sem aceite; ela é avisada e pode pedir para sair. |
-| Q87 | **Escolha do usuário:** “isso deve ser configurável”. Por ligação; nasce só na web. Lido pelo agente, e dito a ele: pagamento, exclusão e acesso seguem só na web (Q40). |
+| Q87 | **Escolha do usuário:** “isso deve ser configurável”. Por ligação e por tipo de ação; nasce só na web. Vale também para pagamento, exclusão e acesso, pela resposta dele à Q95: “isso deve ser configurável se irá permitir a aprovação via web ou via algum canal de inetração”. Substitui a Q40. |
 | Q88 | **Em aberto:** “como os membros fariam isso ?”. |
 | Q89 | Saem fixados em círculos, fixados universais e ferramentas em ícones. |
 | Q90 | Duas provas com o Claude real, dentro da verba de US$ 50 por dia. |
