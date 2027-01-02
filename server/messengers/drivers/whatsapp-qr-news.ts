@@ -176,7 +176,7 @@ export function readNews(entry: unknown, account: string): Read {
   return {
     is: "news",
     message: {
-      is: "message", id, ...envelope, ...(text === undefined ? {} : { text }), ...(media.length ? { media } : {}), ...(album ? { album } : {}), ...answered(context, chat),
+      is: "message", id, ...envelope, ...(text === undefined ? {} : { text }), ...(media.length ? { media } : {}), ...(album ? { album } : media.some(({ kind }) => kind === "image" || kind === "document") ? { joins: true as const } : {}), ...answered(context, chat),
       ...(unread || lost || (text === undefined && !media.length) ? { unsupported: unread ?? "other" } : {}),
       forwarded: passedOn || isPassedOn(context), mentioned: fields(entry).mentioned === true, ownNumber: fromMe,
     },
