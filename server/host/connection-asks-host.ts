@@ -32,7 +32,7 @@ import { mayManageBot } from "./bot-manages.ts";
 import { audienceLine, createConnectionNotice } from "./connection-notice.ts";
 import type { StudioHost } from "./studio-host.ts";
 
-export interface ConnectionAsksHostDeps extends Pick<ConnectionAsksDeps, "from" | "outside" | "readOutside" | "language" | "threadLanguage"> {
+export interface ConnectionAsksHostDeps extends Pick<ConnectionAsksDeps, "from" | "voiceSetUp" | "outside" | "readOutside" | "language" | "threadLanguage"> {
   store: Pick<Store, "bot" | "bots" | "appendMessage" | "activePath" | "profileOff" | "onChange">;
   requests: ConnectionRequests;
   studio: Pick<StudioHost, "operations" | "viewer" | "viewerOf">;

@@ -20,7 +20,7 @@ import { createConnectionAsks, type AskingTurn, type ConnectionAsksDeps } from "
 type Name = "lia" | "caio" | "boss";
 let folder: string, file: string, identity: ReturnType<typeof temporaryIdentity>, people: Record<Name, { id: string; key: string }>, bot: BotRecord, requests: ConnectionRequests;
 let permissions: Record<Name, string[]>, gone: Name[], posted: { threadId: string; message: Partial<Message> }[], told: [string, string][], audited: string[][];
-let outside: boolean, messenger: boolean, tainted: boolean, grants: Set<string>, audience: string;
+let outside: boolean, messenger: boolean, tainted: boolean, grants: Set<string>, audience: string, voiceSetUp: boolean;
 let deps: ConnectionAsksDeps, asks: ReturnType<typeof createConnectionAsks>;
 
 const nameOf = (key: string) => (Object.keys(people) as Name[]).find((one) => people[one].key === key)!;
@@ -41,7 +41,7 @@ beforeEach(() => {
   people = { lia: person("lia@x.test"), caio: person("caio@x.test"), boss: person("boss@x.test") };
   bot = { id: "till", name: "Till", createdBy: people.lia.key } as BotRecord;
   permissions = { lia: [], caio: [], boss: ["bots.manage", "bots.trust", "connectors.manage"] };
-  gone = []; posted = []; told = []; audited = []; outside = false; messenger = false; tainted = false; grants = new Set(); audience = "Only Lia talks to this bot.";
+  gone = []; posted = []; told = []; audited = []; outside = false; messenger = false; tainted = false; grants = new Set(); audience = "Only Lia talks to this bot."; voiceSetUp = true;
   requests = createConnectionRequests({ file, closed: (id, items) => { for (const item of items) told.push(["over", `${id}:${item}`]); } });
   const operations = createStudioOperations({
     families: [connectionFamily({
@@ -57,7 +57,7 @@ beforeEach(() => {
     lacks: (one, item) => (item === "memory" ? null : !(one.connections ?? []).includes(item as ConnectionId) ? "connection" : (one.toolsOff as string[] | undefined)?.includes(item) ? "limit" : null),
     resources: { find: async (text) => (text === "Ledger" ? "mcp:Ledger" : null), lacks: (_bot, key) => (grants.has(key) ? null : "connection"), details: async () => ["It reads and writes."] },
     from: () => undefined, outside: () => outside, messenger: () => messenger, readOutside: () => tainted, link: () => "https://office.test/",
-    audience: () => audience, approval: () => "full", notify: (id, item) => { told.push(["tell", `${id}:${item}`]); },
+    voiceSetUp: () => voiceSetUp, audience: () => audience, approval: () => "full", notify: (id, item) => { told.push(["tell", `${id}:${item}`]); },
     denied: (_who, _bot, item) => { audited.push([item]); }, refused: (_who, _bot, item) => { audited.push(["refused", item]); }, language: () => "en", threadLanguage: () => "en",
   };
   asks = createConnectionAsks(deps);
@@ -129,6 +129,31 @@ describe("the bot asks", () => {
     expect((await ask("memory")).body.text).toMatch(/already/u);
     expect((await ask("laser")).status).toBe(400);
     expect([posted, requests.openFor("till")]).toEqual([[], []]);
+  });
+
+  it("voice with no voice service: says so and who sets it up, and promises nothing of connecting it", async () => {
+    voiceSetUp = false;
+    for (const asked of [await ask("voice"), await asks.ask(turn(), { item: "voice" }, true)]) {
+      expect([asked.status, asked.body.text]).toEqual([200, expect.stringMatching(/no voice service.*the person here can't.*manages AI providers/isu)]);
+      expect(asked.body.text).not.toMatch(/card|once connected|next message/iu);
+    }
+    permissions.lia = ["providers.manage"];
+    expect((await ask("voice")).body.text).toMatch(/no voice service.*the person here can set it up/isu);
+    expect((await ask("voice", "x", { unattended: true })).body.text).toMatch(/no voice service.*nobody is here/isu);
+    expect([posted, told, requests.openFor("till") ?? []]).toEqual([[], [], []]);
+    await ask("browser");
+    expect(posted).toHaveLength(1);
+  });
+
+  it("voice with no voice service: one that has it is not told to wait for it, and nobody outside hears of a setting", async () => {
+    voiceSetUp = false;
+    outside = true;
+    expect((await ask("voice")).body.text).toMatch(/can't do that here/u);
+    outside = false;
+    bot.connections = ["voice"];
+    expect((await ask("voice")).body.text).toMatch(/no voice service/iu);
+    bot.toolsOff = ["voice"];
+    expect((await ask("voice")).body.text).toMatch(/switched this off/u);
   });
 
   it("takes a server of the company by its exact name", async () => {
