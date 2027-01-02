@@ -79,7 +79,7 @@ export function ProviderKey({ instance, className }: { instance: InstanceInfo; c
       {credential.loginFile && <p data-provider-notice="login-file" role="alert" className="break-words text-[12px] leading-relaxed text-danger">{t("providerToken.loginFile", { path: credential.loginFile })}</p>}
       {!declarable && <p data-terms-notice="" className="text-[12px] leading-relaxed text-ink-secondary">{t("providerTerms.sharedAccount")}</p>}
       {!declarable && !credential.sandboxOff && (signingIn
-        ? <InAppSignIn instance={instance} own={false} token onDone={() => setSigningIn(false)} />
+        ? <InAppSignIn instance={instance} token onDone={() => setSigningIn(false)} />
         : <button type="button" data-claude-token-sign-in="" disabled={busy} onClick={() => setSigningIn(true)} className={cn(BUTTON, credential.state !== "configured" && "ui-button-primary")}>{t("providerToken.signIn")}</button>)}
       {!declarable && <p className="text-[12px] leading-relaxed text-ink-secondary">{t("providerToken.orPaste")}</p>}
       {declaration && <p className="break-all font-mono text-[11px] text-ink-secondary">{declaration.baseUrl}</p>}

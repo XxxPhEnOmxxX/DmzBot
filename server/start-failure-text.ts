@@ -3,8 +3,6 @@ import { userErrorFields } from "./user-errors.ts";
 
 const START_FAILURE = {
   "serverError.engine.signedOut": "chat.notice.engineSignedOut",
-  "serverError.engine.ownSignIn": "chat.notice.engineOwnSignIn",
-  "serverError.engine.ownSignInShared": "chat.notice.engineOwnSignInShared",
   "serverError.spend.limitReached": "chat.notice.spendLimit",
   "serverError.addresses.providerNotReleased": "chat.notice.providerNotReleased",
 } as const;

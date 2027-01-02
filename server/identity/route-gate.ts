@@ -57,12 +57,11 @@ export function judgeRoute(method: string, path: string, caller: Caller): Verdic
   if (caller.kind === "stranger" || caller.kind === "turn") return { allow: false, status: 401 };
   if (rule === "account") return caller.credential === "browser" ? { allow: true, entry } : { allow: false, status: 403, code: "permission" };
   // Security invariant: an operator credential (dmzbot team apply|export) makes no token and touches no account, session or reauth.
-  if (caller.credential === "operator" && (needed(rule)?.includes("tokens.create") || entry.also === "tokens.create")) return { allow: false, status: 403, code: "permission", permission: "tokens.create" };
+  if (caller.credential === "operator" && needed(rule)?.includes("tokens.create")) return { allow: false, status: 403, code: "permission", permission: "tokens.create" };
   const oneBot = entry.managerToo ? /^\/api\/bots\/([\w-]+)/.exec(path)?.[1] : undefined;
   if (rule === "base" || entry.ownerToo || (oneBot !== undefined && caller.manages?.(oneBot) === true)) return { allow: true, entry };
   const wanted = needed(rule)!;
   if (!wanted.some((permission) => caller.permissions.has(permission))) return { allow: false, status: 403, code: "permission", permission: wanted[0] };
-  if (entry.also && !caller.permissions.has(entry.also)) return { allow: false, status: 403, code: "permission", permission: entry.also };
   return { allow: true, entry };
 }
 

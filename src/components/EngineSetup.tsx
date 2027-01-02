@@ -12,7 +12,7 @@ import { copyText } from "@/lib/copy-text";
 import { DEVICE_SIGN_IN_COPY, DeviceSignIn, deviceSignInProvider } from "./DeviceSignIn";
 import { EngineBrowserSignIn } from "./EngineBrowserSignIn";
 import { ClaudeSignIn, useClaudeSignInWay } from "./ClaudeSignIn";
-import { claudeSignInOffered, claudeWayFor } from "@/lib/claude-sign-in";
+import { claudeSignInOffered } from "@/lib/claude-sign-in";
 import { CopySignInLink, opensLinkLater, SignInPlaceNote, useRemoteSignInPlace } from "./SignInPlace";
 import { RefreshEngines } from "./EngineLibrary";
 import { AppCopyNotice, AppCopySetup } from "./EngineAppCopy";
@@ -690,7 +690,7 @@ export function EngineSetup({
   inAccount?: boolean;
 }) {
   const signInStarted = useSignInStarted(instance.instanceId);
-  const claudeWay = claudeWayFor(instance, useClaudeSignInWay());
+  const claudeWay = useClaudeSignInWay();
   const install = instance.install;
   const installCommand = installCommandFor(install);
   const signInCommand = install?.signInCommand;
@@ -797,7 +797,7 @@ export function EngineSetup({
           <DeviceSignIn key={instance.instanceId} instanceId={instance.instanceId} browserPkce={browserSignIn} provider={provider} onStart={signInStarted} />
         </>
       ) : claudeSignIn ? (
-        <ClaudeSignIn key={instance.instanceId} instance={instance} own={instance.ownSignIn === true} onStart={signInStarted} />
+        <ClaudeSignIn key={instance.instanceId} instance={instance} onStart={signInStarted} />
       ) : install.server && !signInOnly ? (
         <ServerEngineInstall instance={instance} mode="install" command={installCommand} />
       ) : install.managed ? (

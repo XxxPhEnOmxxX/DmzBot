@@ -130,12 +130,6 @@ describe("at the computer itself (Terminal)", () => {
     expect(container.querySelector("[role=alert]")?.textContent).toBe("Only someone at this computer can open its Terminal.");
     expect(button("Sign in with Terminal")).toBeDefined();
   });
-
-  it("still uses the two steps for a person's own sign-in on a Team Cloud", () => {
-    render(claude(), { own: true });
-    expect(button("Open Claude sign-in")).toBeDefined();
-    expect(button("Sign in with Terminal")).toBeUndefined();
-  });
 });
 
 describe("away from the computer (in the app)", () => {
@@ -254,15 +248,6 @@ describe("away from the computer (in the app)", () => {
     expect(fixture.api).toHaveBeenLastCalledWith("/api/instances/claude/auth/start", { method: "POST" });
     expect(container.querySelector("[data-claude-code]")).not.toBeNull();
   });
-
-  it("signs a person's own Team Cloud account in through its own routes, with no API key offered", async () => {
-    fixture.api.mockResolvedValueOnce({ auth: waiting });
-    render(claude({}, { ownSignIn: true, readOnly: true }), { own: true });
-    expect(button("Use an API key instead")).toBeUndefined();
-    flushSync(() => button("Open Claude sign-in")!.click());
-    await settle();
-    expect(fixture.api).toHaveBeenCalledWith("/api/instances/claude/own-auth/start", { method: "POST" });
-  });
 });
 
 describe("the notice about an account several people use", () => {
@@ -271,10 +256,5 @@ describe("the notice about an account several people use", () => {
     expect(text()).toContain("may not allow one account used by several people");
     await pasteAndFinish();
     expect(paths().some((path) => path.endsWith("/auth/complete") || path.includes("/auth/"))).toBe(true);
-  });
-
-  it("is not shown for a person's own sign-in", () => {
-    render(claude(), { own: true });
-    expect(text()).not.toContain("several people");
   });
 });
