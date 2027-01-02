@@ -164,6 +164,18 @@ Fatos, lidos no código: gravar memória (`server/memory-store.ts`) ou skill (`s
 
 **Citação** (2027-01-02): às Q67 a Q70, “Todas recomendações”. Marca, histórico e controles entram na 04; a sugestão de passar ao setor, na 07.
 
+## Chaves que viram nós
+
+Pergunta do usuário (2027-01-02): “Oque mais que é comfigurado com toogles ou selecionaveis que poderiam virar nós ou conexões ?”. Navegador, computador e capacidades já são conexões do bot desde a [2026-12-27-89](../../../docs/changes/registro/2026-12-27-89.md) (`packages/phone-protocol/src/connections.ts`); faltava o lugar no mapa.
+
+| Q | Decisão |
+| --- | --- |
+| Q79 | Itens do nó Ferramentas, com os MCPs e apps: navegador, busca na web, pesquisa, terminal e arquivos, dados, páginas e apps, e-mail, voz, imagens e vídeo, subagentes, credenciais e logins. Entram pelo “+” e saem desconectando, no lugar das chaves. O que o motor não deixa tirar aparece como “vem com a IA”. |
+| Q80 | Rotinas e esperas no nó Automações; escrever e aprender skills no nó Skills; a chave da memória no nó Memória; a pasta de trabalho no nó Informações; trabalho entre bots nas linhas entre eles. |
+| Q81 | Ficam no painel Configurar: modelo e reserva, nível de aprovação, acesso à rede, trabalhos simultâneos, estilo de resposta, avisos e a permissão de configurar a equipe. **Escolha do usuário:** o computador remoto entra como item do nó Ferramentas. Conectá-lo segue pedindo a confiança que pede hoje. |
+
+**Citação** (2027-01-02): “Todas recomendações” e “Q81 computador remoto pode entrar como item de ferramenta então”. Recusados no mesmo dia, como nó ou linha: sala, computador como nó próprio, conta de IA e suplente (“Não gostei dessas ideias”); o suplente da 06 continua, sem linha no mapa. Os nós entram na 03, e conectar e desconectar pelo “+”, na 04.
+
 ## Confirmação
 
 2027-01-02. À lista com o resumo final, os cinco itens, os temas futuros e as Q34 e Q35, o usuário respondeu: “Todas recomendações”. A confirmação é do entendimento: cada etapa de código tem especificação e plano próprios, com a aprovação dele.
