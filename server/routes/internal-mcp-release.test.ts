@@ -344,6 +344,40 @@ describe("who goes without what is released to them", () => {
   });
 });
 
+describe("what release and withdraw answer about a bot that goes without it", () => {
+  const without = { mcpServers: [] };
+  const LEFT = "It is left out by Kiwi, so its tools don't reach that bot.";
+  const text = async (out: Promise<object>) => (await out as { text: string }).text;
+
+  it("does not say a bot already has what it leaves out", async () => {
+    const t = fixture({ choices: { "b-kiwi": without } });
+    t.grants.setTargets(mcpResource("erp"), [groupTarget("g-sales")], "cli");
+    await expect(text(t.share.act("release", { name: "erp", bots: ["group:Sales"] }))).resolves.toBe(`Nothing changed: erp is already released there. ${LEFT}`);
+    t.grants.setTargets(mcpResource("erp"), ["all"], "cli");
+    await expect(text(t.share.act("release", { name: "erp", bots: ["Kiwi"] }))).resolves.toBe(`Nothing changed: erp is already released there. ${LEFT}`);
+    // The others asked for do have it.
+    await expect(text(t.share.act("release", { name: "erp", bots: ["Fig"] }))).resolves.toBe("Every bot already has it, so nothing changed.");
+  });
+
+  it("does not promise the tools to a bot that leaves them out, on a card or with the mandate", async () => {
+    const asked = fixture({ choices: { "b-kiwi": without } });
+    await asked.share.act("release", { name: "erp", bots: ["Kiwi", "Fig"] });
+    await expect(asked.share.apply(asked.cards[0]!, "person-bo")).resolves.toEqual({ state: "applied", text: `Released erp. Its tools arrive on the next turn of each bot that uses it. ${LEFT}` });
+    expect(asked.grants.list().map((row) => row.target)).toEqual(["bot:b-fig", "bot:b-kiwi"]);
+
+    const alone = fixture({ unattended: { responsible: "key-ada" }, mandate: { kind: "allow" }, untold: ["b-kiwi"], choices: { "b-kiwi": without, "b-fig": without } });
+    await expect(text(alone.share.act("release", { name: "erp", bots: ["all"] }))).resolves.toBe("Released erp. Its tools arrive on the next turn of each bot that uses it. It is left out by Fig, another bot, so its tools don't reach them.");
+  });
+
+  it("does not say a bot has it through a group when it leaves it out", async () => {
+    const t = fixture({ choices: { "b-kiwi": without } });
+    t.grants.setTargets(mcpResource("erp"), [groupTarget("g-sales")], "cli");
+    const said = await text(t.share.act("withdraw", { name: "erp", bots: ["Kiwi"] }));
+    expect(said).toBe("Nothing changed. erp stays released to Kiwi through group:Sales, though that bot leaves it out; withdraw group:Sales to take the release from every bot there.");
+    expect(t.grants.list().map((row) => row.target)).toEqual(["group:g-sales"]);
+  });
+});
+
 describe("release to a group", () => {
   const targets = (t: ReturnType<typeof fixture>) => t.grants.list().map((row) => row.target);
 
