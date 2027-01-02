@@ -62,4 +62,4 @@ T1 primeiro. T2, T3 e T4 em paralelo. Depois T5, T6 e T7, nesta ordem. Até a T7
 
 ## Entrega
 
-Por tarefa: testes focados e vizinhos, guardas, `pnpm typecheck`, `pnpm lint`, `pnpm i18n:check`, e2e tocados, capturas em Marinho e Marfim, larga e estreita. Ledger e relatório em `.superpowers/sdd/2027-01-02-08-studio-2-topo-e-retirada-da-barra/`. Gate completo no fim da fase 6.
+Por tarefa: testes focados e vizinhos, guardas, `pnpm typecheck`, `pnpm lint`, `pnpm i18n:check`, e2e tocados, capturas em Marinho e Marfim, larga e estreita. Ledger e relatório em `.superpowers/sdd/2027-01-02-08-studio-2-topo-e-retirada-da-barra/`. Gate completo no fim da fase 8.
