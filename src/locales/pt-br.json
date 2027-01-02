@@ -7775,6 +7775,7 @@
   "chat.notice.unattendedRequests": "Ninguém estava esperando por esta sessão, e ela fez {count} solicitações à IA, o limite dela. A sessão foi interrompida.",
   "chat.notice.unattendedDenied": "Ninguém estava esperando por esta sessão, e {count} dos pedidos de permissão dela foram negados ou ficaram sem resposta. A sessão foi interrompida.",
   "chat.notice.engineExited": "A IA parou no meio desta resposta. Envie a mensagem novamente para continuar.",
+  "chat.notice.claudeRootFullAccess": "O Claude Code recusou rodar com acesso total porque o DmzBot está rodando como root no seu próprio servidor. Rode-o com um usuário comum (não root) ou mude o nível de acesso deste bot para Pedir aprovação.",
   "chat.notice.followupInterrupted": "Uma reinicialização ou restauração interrompeu a mensagem na fila, mas talvez ela já tenha sido processada. Confira o resultado antes de enviar novamente.",
   "chat.notice.usageLimit": "Esta conta de {provider} atingiu o limite de uso{detail}. Espere o limite ser renovado ou troque a IA deste bot.",
   "chat.notice.claudeExtraUsage": "O Claude recusou esta sessão porque este modelo consome os créditos de uso extra da sua conta, e esses créditos acabaram. O uso do seu plano não foi afetado: troque este bot para um modelo incluído no plano ou adicione uso extra na sua conta do Claude.",

@@ -7687,6 +7687,7 @@
       "chat.notice.unattendedRequests": "4851398c2b465e30095c18475f7c73f5676778ee519970e767233e01313d4a73",
       "chat.notice.unattendedDenied": "3d5fc56a88027eb303539b7eb820c2ff1d0fb75e15cd962ff82c7c7df7fb1dde",
       "chat.notice.engineExited": "655897876364cea09c9b39119d927c31e80e21ea8931d88d2966d37dfb5dbb02",
+      "chat.notice.claudeRootFullAccess": "19cfd8be05b7219c4f51d229b33e03b442c01707d9eb0752dc8510f25d950fb4",
       "chat.notice.followupInterrupted": "f371e87dd3ef7c64c46b93b9d515ecd290e18d3afd70cf587f6e97103a5601d6",
       "chat.notice.usageLimit": "428d0901e21186b98e7c6d41ded70e968e3dccffe8944dcd7419a336c8f67f1e",
       "chat.notice.claudeExtraUsage": "1b905b6db852ae54b7488799625873edbb36c98d869b07ff11f4f157e2701000",
