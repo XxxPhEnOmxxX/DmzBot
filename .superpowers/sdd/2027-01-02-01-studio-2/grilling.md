@@ -117,6 +117,25 @@ Depois: duas aprovações para valores altos. Recusado: ranking de tempo de resp
 
 **Citação** (2027-01-02): às Q48 a Q53, “Todas recomendações”. Ao conjunto Q37 a Q42 e Q44 a Q47, a escolha da Q44 acima e “Restante as recomendações”.
 
+## Mapa vivo
+
+Pedido do usuário (2027-01-02): “eu quero que seja uma vizualização viva onde cada interação do agente com qualquer tipo de recurso tenha animações de ui/ux”.
+
+Fatos, lidos no código: o mapa já tem balões (escrevendo, respondeu, passou adiante, precisa de você, falhou, terminou) e acende a linha entre dois bots que trabalham (`src/components/studio/Balloon.tsx`, `StudioLines.tsx`). O servidor emite o começo e o fim de cada ação (`packages/phone-protocol/src/runtime-events.ts`), sem dizer a qual nó ela pertence. O `DESIGN.md`, seção 10, limita a duração a 300 ms e a repetição ao que está vivo.
+
+| Q | Decisão |
+| --- | --- |
+| Q54 | Todo movimento vem de um fato do servidor. Mapa parado quer dizer que nada acontece. |
+| Q55 | Uma linguagem: a luz vai do bot ao recurso pela linha, o recurso fica aceso enquanto trabalha, e a luz volta verde ou vermelha. |
+| Q56 | O movimento é o mesmo; muda um detalhe por tipo: nome curto da ação na ferramenta; nó que abre na skill; luz que sai ou entra na memória; folha nas informações; balão no canal; pulso na automação; pedido que viaja entre bots; espera com destaque na pessoa. |
+| Q57 | Com o nó retraído, anima o visível mais próximo acima. Ações repetidas se juntam com contagem. Só anima o que está na tela. |
+| Q58 | O grafo da memória também: a nota lida acende, a nova nasce ligada. |
+| Q59 | Vê quem já pode ver aquele bot e aquele recurso; nunca o conteúdo. No bot pessoal de outra pessoa, nada aparece. |
+| Q60 | Atividade: completa (padrão), discreta ou desligada. Com “reduzir movimento”, cores e textos no lugar do movimento. |
+| Q61 | Clicar abre no painel o que o bot está fazendo. Rever o que passou fica para a visão de processos. |
+
+**Citação** (2027-01-02): às Q54 a Q61, “Todas recomendações”. Pede emenda à seção 10 do `DESIGN.md`. Entra no protótipo (01); a base na 03, com o servidor dizendo o nó de cada ação; cada tipo com o nó dele, da 04 à 07 e na 14.
+
 ## Confirmação
 
 2027-01-02. À lista com o resumo final, os cinco itens, os temas futuros e as Q34 e Q35, o usuário respondeu: “Todas recomendações”. A confirmação é do entendimento: cada etapa de código tem especificação e plano próprios, com a aprovação dele.
