@@ -10,7 +10,7 @@
 2. **Órfãos ao desativar** (R2, A2). Novo `server/identity/left-behind.ts`; `server/routes/identity-admin.ts`; `route-permissions.ts`. `leftBehind(personId): { bots; units; automations; links; personLinks; calls }`. Teste: `server/identity/left-behind.test.ts` “lists what has nobody else”.
 3. **Tela.** `src/components/studio/PersonNode.tsx`, `StudioList.tsx`, `src/lib/studio/tree.ts`, confirmação de desativar, `src/locales/*`, `DESIGN.md` 18. Testes `.dom` ao lado; capturas D3.
 
-## Entrega B — ligação, dúvida e tarefa (depois de A, 04, 05 e U1)
+## Entrega B — ligação, dúvida e tarefa (depois de A, 04 e 05; só tem efeito com a U1)
 
 4. **Contrato e tabela** (R3). Novo `shared/person-link.ts`, `server/identity/person-links.ts`, `identity/db.ts` (próxima versão livre), `audit-events.ts`.
    - `type Ask = "doubt" | "approval" | "task" | "conversation"`; `type Command = "order" | "task"`
@@ -28,7 +28,7 @@
 8. **Avisos e formato** (R6, R12). `person-preferences.ts` (`summaryAt?: string[]`, `requestStyle?: string`), `app-settings/registry-preferences.ts`, `app-settings/permissions.ts`, novo `server/host/call-notices.ts`, `host/person-inbox.ts`, `demands/wake-prompt.ts`. Teste: `call-notices.test.ts` “urgent goes now, the rest together at their times”.
 9. **Tela.** Linha e painel da ligação, cartão da chamada na caixa de entrada, espera na demanda: `StudioLines.tsx`, novos `src/components/studio/PersonLinkPanel.tsx` e `src/components/CallCard.tsx`, componentes atuais da caixa. Testes `.dom`; capturas.
 
-## Entrega C — alçada (depois de B e U3)
+## Entrega C — alçada (depois de B)
 
 10. **Descrever a espera** (R7). `shared/mandate.ts`, `server/host/mandate-action.ts`, `mandate-store.ts`, `mandate.ts`, `mandate-gate.ts`.
     - `PendingAction.delegable?: { shown: string; money: boolean }` (ausente: comando, lote, proxy, vários atos, cortado); apagado ao fechar.
@@ -42,7 +42,7 @@
     Testes: `authority-cover.test.ts` “what cannot be checked is not covered”; `authority.test.ts` “a delegated yes runs once and never beyond either person”.
 12. **Registro e web** (A9). `audit-events.ts`, `routes/calls.ts`, `host/messenger-asks.ts` (recusa cartão de chamada), `PersonLinkPanel.tsx`, `CallCard.tsx`. Teste: e2e `server/demands-delegated-yes.e2e.test.ts` “recorded, and refused from a messenger”.
 
-## Entrega D — conversa, ordens, regra, assuntos (depois de B e U5)
+## Entrega D — conversa, ordens, regra, assuntos (depois de B)
 
 13. **Passagem** (R9, A11). `work-lines/access.ts`, `actions.ts`, `hold.ts`, `demands/calls.ts`. Teste: `access.test.ts` “the accepted handoff opens that line alone, until returned”.
 14. **Ordens e regra** (R10, A12). `demands/commands.ts`, `wake-prompt.ts`, `calls.ts`, `profile-revision.ts`, ferramenta. Testes: `calls.test.ts` “a conflict stops and calls the unit's responsible”, “three equal answers propose, approvals never”.

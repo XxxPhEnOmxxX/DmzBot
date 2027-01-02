@@ -8,28 +8,27 @@ Decisões: Q36 a Q53 do [grilling](../../../../.superpowers/sdd/2027-01-02-01-st
 
 | Pergunta | Recomendação | Até a resposta |
 | --- | --- | --- |
-| U1. As chamadas dependem das demandas, e `features.singleLine` nasce desligada (`server/config.ts`). Ligar antes da entrega 2? | Sim. | As entregas 2 a 4 entram na `main` sem efeito com a chave desligada. |
+| U1. As chamadas dependem das demandas, e `features.singleLine` nasce desligada (`server/config.ts`). Só o usuário a liga, depois do gate verde e do teste dele no site de testes ([decisão](../../../changes/decisions/2026-12-27-chave-da-linha-unica.md)); a Q76, que a ligaria por padrão, foi cancelada por ele. Ligar? | Sim: primeiro só no site de testes, para ele experimentar, e em todos depois do sim dele. | As entregas B a D entram na `main` sem efeito com a chave desligada. |
 | U2. Além da administração, quem cuida do bot ou setor pode ligar uma pessoa a ele, sem o aceite dela? | Sim; a pessoa é avisada e pode pedir a retirada. | Só a administração, como na ADR 0038. |
-| U3. Quem autoriza pelo outro vê os argumentos exatos daquela ação, que podem conter dados da conversa ou do contato. Confirma? | Sim, só daquela ação e até a resposta (Q49). | Nenhuma ação é delegável. |
-| U4. A alçada vale também para a espera de automação com “esperar” (ADR 0021)? | Sim, em mudança seguinte com as mesmas regras. | Só o que espera numa demanda; a automação segue com o responsável. |
-| U5. Quem aceita assumir uma conversa passada lê a linha inteira daquele contato enquanto a segura? | Sim, com registro. | Só quem já é operador do bot recebe a passagem. |
-| U6. Horários dos avisos agrupados de quem não escolheu. | 09:00 e 14:00, no fuso da pessoa. | Esses. |
+| U3. Toda autorização dada pelo pedido de outro só na web? A Q40 restringe à web só pagamento, exclusão e acesso. | Sim: o servidor reconhece pagamento pelo nome da ferramenta, e um nome neutro escaparia pelo canal. | Só na web. |
+
+Resolvido sem pergunta nova: quem autoriza vê os argumentos exatos daquela ação (Q49); quem aceita assumir uma conversa lê a linha dela enquanto a segura, com registro, porque assumir exige ler (Q38), e a Q37 continua valendo para todo o resto; avisos agrupados às 09:00 e 14:00, no fuso da pessoa, mudáveis por ela (Q53). A alçada em espera de automação (ADR 0021) fica fora desta mudança.
 
 ## Objetivo e experiência
 
-Hoje há dois nós por pessoa (`server/studio/structure.ts`), e o bot em segundo plano só chega a alguém pelo bot de recurso (`server/demands/escalate.ts`). Passa a haver **um nó por pessoa**, o bot pessoal dela, com ligação configurável. Ela responde pela caixa de entrada; a espera fica visível; nada depende de tela aberta.
+Hoje há dois nós por pessoa (`server/studio/structure.ts`), e o bot em segundo plano só chega a alguém pelo bot de recurso (`server/demands/escalate.ts`). Passa a haver **um nó por pessoa**: o bot pessoal, com ligação configurável; ela responde pela caixa de entrada, sem depender de tela aberta.
 
 ## Escopo
 
-**Fica fora:** painel, layouts e filtros da visão Conexões (03; aqui só o tipo das pontas); “+” (04); motor de herança (05); fila, resultados e suplente (06); duas aprovações; ranking; responder aprovação por canal.
+**Fica fora:** painel, layouts e filtros de Conexões (03); “+” (04); herança (05); fila, resultados e suplente (06); duas aprovações; ranking; responder aprovação por canal.
 
 ## Design
 
 ### Nó único
 
-O nó `person:<chave>` absorve o bot com `defaultBot`. Só o dono vê nele conversa e configuração. Os outros, administradores inclusive, recebem **nome, papel e disponibilidade**: `disponivel`, `silencio`, `aguardando` (convidado, “aguardando primeiro acesso”) ou `desativada`. Os itens de canal de outra pessoa saem do nó (continuam na tela do canal, para quem o administra).
+O nó `person:<chave>` absorve o bot com `defaultBot`. Só o dono vê nele conversa e configuração. Os outros, administradores inclusive, recebem **nome, papel e disponibilidade**: `disponivel`, `silencio`, `aguardando` (convidado, “aguardando primeiro acesso”) ou `desativada`. Os canais de outra pessoa saem do nó (ficam na tela do canal).
 
-Antes de desativar, `GET /api/identity/people/:id/left-behind` (`people.manage`) lista o que fica sem responsável: bots, setores, automações, ligações e chamadas. Não bloqueia.
+Antes de desativar, `GET /api/identity/people/:id/left-behind` (`people.manage`) lista o que fica sem responsável: bots, setores, automações, ligações e chamadas. Só avisa.
 
 ### Ligação com pessoa
 
@@ -38,7 +37,7 @@ Registro próprio, `person_links` (`identity.db`, só acréscimo): em `agent_lin
 - **Bot → pessoa** (“pode recorrer a”): `doubt`, `approval`, `task`, `conversation`; e `authority`, `hours` (prazo, padrão 24) e `position`.
 - **Pessoa → bot** (“pode mandar em”): `order`, `task`.
 
-De um setor, desce pela herança da 05. Não dá leitura de conversa e não se repassa. Criar ou ampliar é **Dar acesso** (ADR 0021): pessoa presente, com prévia. Reduzir e desfazer valem na hora.
+De um setor, desce pela herança da 05. Não dá leitura de conversa e não se repassa. Criar ou ampliar é **Dar acesso** (ADR 0021): pessoa presente, com prévia. Reduzir vale na hora.
 
 ### Chamadas
 
@@ -46,9 +45,9 @@ De um setor, desce pela herança da 05. Não dá leitura de conversa e não se r
 
 O formato do texto muda pelas instruções do setor, do bot e da pessoa (campo novo nas preferências dela). O bloco da ação é escrito só pelo servidor.
 
-**Ordem.** Ligações do próprio bot, por `position`; depois as do setor dele, subindo, sem repetir; por fim quem responde pelo setor (`identity/unit-work.ts`). Convidado e desativado são pulados e aparecem como tal. Na aprovação, quem pediu continua o primeiro, se puder aprovar; o prazo dele só corre quando há próximo.
+**Ordem.** Ligações do próprio bot, por `position`; depois as do setor dele, subindo, sem repetir; por fim quem responde pelo setor (`identity/unit-work.ts`). Convidado e desativado são pulados. Na aprovação, quem pediu continua o primeiro, se puder aprovar; o prazo dele só corre quando há próximo.
 
-**Prazo.** Conta do aviso. Vencido, chama o próximo. **Silêncio nunca autoriza.** Esgotada a ordem, a demanda fica esperando, sem prazo, com “ninguém respondeu” e quem foi chamado. A demanda mostra com quem está e até quando.
+**Prazo.** Conta do aviso. Vencido, chama o próximo. **Silêncio nunca autoriza.** Esgotada a ordem, a demanda espera, sem prazo, com “ninguém respondeu” e quem foi chamado. Mostra com quem está e até quando.
 
 **Resposta.** Quem já foi chamado pode responder até a chamada fechar. Vale a primeira, gravada em uma transação; a segunda recebe 409 com quem respondeu e quando, e os demais são avisados. Também pode: **não é comigo** (passa já ao próximo), **repassar** a outra pessoa da mesma ordem, ou **adiar** (só o aviso; o prazo segue). Resposta de dúvida ou tarefa entra como `demand.answer` e acorda o bot de onde parou; é informação, não permissão. Dúvida e tarefa também se respondem ao próprio bot, em turno privado.
 
@@ -62,7 +61,7 @@ Cada entrada de `authority` tem a classe (`write`, `send-pay`, `delete`, `grant-
 
 **Valor.** O servidor o lê dos argumentos da chamada que espera, no campo declarado na ligação para aquela ferramenta. O sim vale para o hash desses argumentos. Conta só número finito não negativo, em caminho sem curinga, com a moeda conferida quando declarada.
 
-**Sem valor conferido** (campo ausente ou não numérico, lote, vários atos num pedido, outra moeda), a entrada com teto não cobre. O que move dinheiro (`movesMoney`) só é coberto por entrada com ferramenta **e** teto. Nunca são delegáveis: comando, clique, `COMPOSIO_PROXY_EXECUTE` e argumentos que não cabem inteiros em 4.000 caracteres. Aí só vale quem já podia, e a chamada diz o motivo.
+**Sem valor conferido** (campo ausente ou não numérico, lote, vários atos num pedido, outra moeda), a entrada com teto não cobre. O que move dinheiro (`movesMoney`) só é coberto por entrada com ferramenta **e** teto. Nunca são delegáveis: comando, clique, `COMPOSIO_PROXY_EXECUTE` e argumentos que não cabem inteiros em 4.000 caracteres. Aí só vale quem já podia.
 
 **Quem pode.** No sim **e** no uso: pessoa ativa, ligação viva cobrindo a ação, que passe o `may` de `server/demands/authority.ts` que passaria se o pedido fosse dela; e quem pediu continua podendo. O turno segue com a autoridade de quem pediu, nunca somada à de quem autorizou. Uma ação, uma vez (`used`, `server/host/mandate.ts`). Sem alçada, o responsável do setor só é avisado.
 
@@ -72,7 +71,7 @@ Cada entrada de `authority` tem a classe (`write`, `send-pay`, `delete`, `grant-
 
 ### Conversa, ordens, regra e bot pessoal
 
-- **Passar a conversa:** quem aceita, na web, ganha `read`, `guide`, `take` e `return` daquela linha só, até devolver (`work-lines/access.ts`). Sala fica fora.
+- **Passar a conversa:** quem aceita, na web, ganha `read`, `guide`, `take` e `return` daquela linha só, até devolver (`work-lines/access.ts`). Salas não.
 - **Ordens contrárias:** o despertar lista as ordens abertas com quem as deu. O bot que vê contradição chama `demands` (`action: "conflict"`, ids): o servidor para essas demandas e chama quem responde pelo setor. Perceber a contradição depende do modelo.
 - **Regra:** três respostas iguais, em campos estruturados, à mesma pergunta (mesmo bot e assunto) fazem o bot propor um texto, numa chamada a quem cuida dele; só o sim acrescenta às instruções. Aprovação nunca conta.
 - **Bot pessoal:** não responde chamada pela pessoa. Ela libera assuntos (textos curtos); só em `doubt` de assunto liberado o assistente (`server/host/representative.ts`) responde, marcado como resposta do bot. Nunca autoriza.

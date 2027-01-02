@@ -2,11 +2,9 @@
 
 **Situação:** proposta, espera a aprovação do usuário.
 
-## Só o usuário decide
+## Decisão do usuário
 
-| Pergunta | Recomendação | Até a resposta |
-| --- | --- | --- |
-| Item obrigatório vence o bloqueio que já está num bot? | Sim, com a prévia nomeando os bots. Perfil de capacidades e chaves do bot continuam cortando. | A spec segue a recomendação; sem código. |
+Item obrigatório vence o bloqueio que já está num bot, com a prévia nomeando os bots afetados. Perfil de capacidades e chaves do bot continuam cortando. **Citação** (2027-01-02): “Sim”, à pergunta “Se um item vira obrigatório no setor, ele volta a valer num bot em que alguém já o tinha bloqueado?”.
 
 Resolvido sem pergunta nova:
 
