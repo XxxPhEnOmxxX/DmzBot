@@ -55,6 +55,7 @@ export function createMcpShareHost(deps: McpShareHostDeps) {
       }),
       // Security: everyone who sees this chat may see the names, so a restricted bot's name stays with its own audience.
       bots: () => deps.store.bots.filter((bot) => !bot.hidden && (bot.id === sender.id || audienceWithin(audienceOf(sender), audienceOf(bot)))),
+      everyBot: () => deps.store.bots.filter((bot) => !bot.hidden),
       groups: () => [...deps.identity.org.read().units.values()].filter((unit) => !unit.archived),
       lineOf: (botId) => unitLine(deps.identity.org.read().units, deps.store.bot(botId)?.unitId),
       stands: (node) => {

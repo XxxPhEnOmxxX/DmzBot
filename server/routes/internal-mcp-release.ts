@@ -8,12 +8,14 @@ import type { StudioAsk } from "../../shared/studio-asks.ts";
 import type { MandateAnswer } from "../../shared/mandate.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { mcpResource, type ResourceKey } from "../../shared/resource-grants.ts";
+import { canUseMcpServer } from "../../shared/tool-scope.ts";
 import type { McpApplied } from "../host/mcp-requests.ts";
 import { addressText, parseInternalAddress, type InternalAddress } from "../internal-addresses.ts";
 import { botServerTarget } from "../mcp-bot-rules.ts";
 import type { ResourceRelease } from "../resource-release.ts";
 import { serverLine } from "../server-lines.ts";
 import { StudioRefusal, type StudioOperations } from "../studio/apply.ts";
+import { leavesOut, type ToolChoice } from "../studio/items.ts";
 import type { StudioViewer } from "../studio/structure.ts";
 import type { AddressList } from "./internal-addresses.ts";
 
@@ -28,6 +30,8 @@ export interface McpShareDeps {
   release: ResourceRelease;
   /** The bots this conversation may be told about, by name. */
   bots(): readonly { id: string; name: string }[];
+  /** Every bot that is not hidden, told or not, with which of what is released to it it uses. */
+  everyBot(): readonly (ToolChoice & { id: string; toolScope?: unknown })[];
   /** The groups that are not archived, and those a bot is in: its own and those above it. */
   groups(): readonly { id: string; name: string }[];
   lineOf(botId: string): readonly string[];
@@ -68,9 +72,25 @@ export function createMcpShare(deps: McpShareDeps) {
     const [kind, id = ""] = node.split(":");
     return kind === "company" ? "every bot" : kind === "unit" ? GROUP + groupName(id) : nameOf(id);
   };
-  const releasedToKey = (resource: ResourceKey) => {
-    const state = release.state(resource);
-    return state.all ? ["all"] : [...state.bots.map(nameOf), ...(state.groups ?? []).map((id) => GROUP + groupName(id))];
+  /** The bots it is released to that go without it, so a release is never read as each of those bots having it. */
+  const without = (resource: ResourceKey): string[] => {
+    const { all, bots, groups = [] } = release.state(resource);
+    const family = resource.startsWith("app:") ? "app" : "mcp", name = resource.slice(family.length + 1);
+    const names: string[] = [];
+    let untold = 0;
+    for (const bot of deps.everyBot()) {
+      if (!all && !bots.includes(bot.id) && !deps.lineOf(bot.id).some((id) => groups.includes(id))) continue;
+      if (!leavesOut(bot, family, name) && (family === "app" || canUseMcpServer(bot.toolScope, name))) continue;
+      const told = deps.bots().find((one) => one.id === bot.id);
+      if (told) names.push(told.name);
+      else untold++;
+    }
+    return untold ? [...names, untold === 1 ? "another bot" : `${untold} other bots`] : names;
+  };
+  const releasedToKey = (resource: ResourceKey): { releasedTo: string[]; except?: string[] } => {
+    const state = release.state(resource), except = without(resource);
+    const releasedTo = state.all ? ["all"] : [...state.bots.map(nameOf), ...(state.groups ?? []).map((id) => GROUP + groupName(id))];
+    return { releasedTo, ...(except.length ? { except } : {}) };
   };
 
   /** The resource `name` says: "app:<slug>" a connected app of the company, anything else one of its MCP servers. */
@@ -293,12 +313,13 @@ export function createMcpShare(deps: McpShareDeps) {
       return names.length ? `\nA whole group is written among bots: bots ["${GROUP}<name>"]. Groups: ${names.join(", ")}` : "";
     },
 
-    /** The names of the bots a company server is released to, a group as "group:<name>"; `["all"]` for every bot. */
-    releasedTo: (server: string): string[] => releasedToKey(mcpResource(server)),
+    /** The names of the bots a company server is released to, a group as "group:<name>"; `["all"]` for every bot. `except`:
+     * those among them that go without it. */
+    releaseOf: (server: string) => releasedToKey(mcpResource(server)),
     /** The company's connected apps, for the list. */
-    async apps(): Promise<{ name: string; releasedTo: string[] }[]> {
+    async apps(): Promise<{ name: string; releasedTo: string[]; except?: string[] }[]> {
       const slugs = await release.companyApps().catch(() => [] as string[]);
-      return slugs.map((slug) => ({ name: `app:${slug}`, releasedTo: releasedToKey(`app:${slug}`) }));
+      return slugs.map((slug) => ({ name: `app:${slug}`, ...releasedToKey(`app:${slug}`) }));
     },
 
     /** A release the person allowed on its card, as `person`, checked against what it is now. */

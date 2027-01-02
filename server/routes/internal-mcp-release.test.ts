@@ -32,6 +32,10 @@ interface Options {
   soloMachine?: boolean;
   /** The Studio's executor answers, as a person who holds these permissions. */
   studio?: string[];
+  /** What each bot leaves out, by id. */
+  choices?: Record<string, Partial<ReturnType<McpShareDeps["everyBot"]>[number]>>;
+  /** Bots this conversation may not be told of, by id. */
+  untold?: string[];
 }
 
 const GROUPS = [{ id: "g-sales", name: "Sales" }, { id: "g-desk", name: "Desk" }, { id: "g-ops1", name: "Ops" }, { id: "g-ops2", name: "Ops" }];
@@ -88,7 +92,8 @@ function fixture(options: Options = {}, through: (operations: StudioOperations) 
       answered.push(person);
       return options.studio ? { operations: through(operations), viewer, botId: "b-kiwi" } : null;
     },
-    bots: () => BOTS,
+    bots: () => BOTS.filter((bot) => !options.untold?.includes(bot.id)),
+    everyBot: () => BOTS.map((bot) => ({ ...bot, ...options.choices?.[bot.id] })),
     groups: () => GROUPS,
     stands: (node) => [...BOTS.map((bot) => `bot:${bot.id}`), ...GROUPS.map((group) => `unit:${group.id}`), "company"].includes(node),
     lineOf: (botId) => LINES[botId] ?? [],
@@ -292,9 +297,50 @@ describe("who may use each resource", () => {
     const t = fixture();
     t.grants.grant(mcpResource("erp"), botTarget("b-kiwi"), "cli");
     t.grants.grant(appResource("gmail"), "all", "cli");
-    expect(t.share.releasedTo("erp")).toEqual(["Kiwi"]);
-    expect(t.share.releasedTo("gmail")).toEqual([]);
+    expect(t.share.releaseOf("erp")).toEqual({ releasedTo: ["Kiwi"] });
+    expect(t.share.releaseOf("gmail")).toEqual({ releasedTo: [] });
     await expect(t.share.apps()).resolves.toEqual([{ name: "app:gmail", releasedTo: ["all"] }]);
+  });
+});
+
+describe("who goes without what is released to them", () => {
+  const without = { mcpServers: [] };
+
+  it("names a bot that a group's release reaches, through a group inside it, and that blocks the server", () => {
+    const t = fixture({ choices: { "b-kiwi": without, "b-fig": without } });
+    t.grants.setTargets(mcpResource("erp"), [groupTarget("g-sales")], "cli");
+    // Fig blocks it too, but is not in the group.
+    expect(t.share.releaseOf("erp")).toEqual({ releasedTo: ["group:Sales"], except: ["Kiwi"] });
+  });
+
+  it("names them under a release to every bot, and under a bot's own release", () => {
+    const t = fixture({ choices: { "b-fig": { mcpServers: ["gmail"] }, "b-kiwi": { mcpServers: ["erp"] } } });
+    t.grants.setTargets(mcpResource("erp"), ["all"], "cli");
+    expect(t.share.releaseOf("erp")).toEqual({ releasedTo: ["all"], except: ["Fig"] });
+    t.grants.setTargets(mcpResource("erp"), [botTarget("b-fig")], "cli");
+    expect(t.share.releaseOf("erp")).toEqual({ releasedTo: ["Fig"], except: ["Fig"] });
+  });
+
+  it("counts a bot whose tool selection leaves the server out", () => {
+    const t = fixture({ choices: { "b-kiwi": { toolScope: { deny: ["mcp:erp:*"] } } } });
+    t.grants.setTargets(mcpResource("erp"), ["all"], "cli");
+    expect(t.share.releaseOf("erp")).toEqual({ releasedTo: ["all"], except: ["Kiwi"] });
+  });
+
+  it("counts, and does not name, who this conversation may not be told of", () => {
+    const one = fixture({ untold: ["b-kiwi"], choices: { "b-kiwi": without, "b-fig": without } });
+    one.grants.setTargets(mcpResource("erp"), ["all"], "cli");
+    expect(one.share.releaseOf("erp").except).toEqual(["Fig", "another bot"]);
+    const two = fixture({ untold: ["b-kiwi", "b-fig"], choices: { "b-kiwi": without, "b-fig": without } });
+    two.grants.setTargets(mcpResource("erp"), ["all"], "cli");
+    expect(two.share.releaseOf("erp").except).toEqual(["2 other bots"]);
+  });
+
+  it("says the same of a company app a bot does without", async () => {
+    const t = fixture({ choices: { "b-kiwi": { composio: false }, "b-fig": { connectorTools: {} }, "b-twin1": { connectorTools: { gmail: [] } } } });
+    await expect(t.share.apps()).resolves.toEqual([{ name: "app:gmail", releasedTo: [] }]);
+    t.grants.setTargets(appResource("gmail"), ["all"], "cli");
+    await expect(t.share.apps()).resolves.toEqual([{ name: "app:gmail", releasedTo: ["all"], except: ["Kiwi", "Fig"] }]);
   });
 });
 
@@ -310,7 +356,7 @@ describe("release to a group", () => {
     expect(targets(t)).toEqual(["bot:b-fig", "group:g-sales"]);
     await expect(t.share.act("release", { name: "erp", bots: ["group:Sales"] })).resolves.toMatchObject({ status: 200 });
     expect(t.cards).toHaveLength(1);
-    expect(t.share.releasedTo("erp")).toEqual(["Fig", "group:Sales"]);
+    expect(t.share.releaseOf("erp")).toEqual({ releasedTo: ["Fig", "group:Sales"] });
   });
 
   it("refuses a group it does not know or cannot tell apart, and a card whose group is gone", async () => {
