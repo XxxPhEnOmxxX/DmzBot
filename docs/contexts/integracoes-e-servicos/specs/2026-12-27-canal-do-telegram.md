@@ -193,7 +193,7 @@ A tabela `refusals` do módulo não serve para a primeira causa: ela registra qu
 | --- | --- |
 | conversa | id do bot mais id do chat. Trocar o token por outro bot recomeça a numeração das mensagens; sem o id do bot, mensagens novas pareceriam repetidas |
 | mensagem | `message`, com o `message_id` |
-| `/start <código>` | `startToken`, sem texto. `/start` sozinho segue como texto |
+| `/start <código>` | `startToken`, sem texto. `/start` sozinho segue como texto. De quem está vinculado, em conversa direta, a IA recebe no lugar dele uma frase do servidor dizendo que a pessoa tocou em Iniciar e não pediu nada (2027-01-01-18) |
 | `text` ou `caption` | `text`. Endereço escondido sob uma palavra aparece entre parênteses, para o bot ver aonde leva |
 | `photo` | imagem, no maior tamanho de até 20 MB |
 | `voice` | `voice` |

@@ -1,10 +1,17 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { openSse } from "./testing/sse.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("opening a conversation reads its notifications in the feed and tells every open app, leaving other conversations' alone", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
+  // A machine whose disk is nearly full adds a notice of its own, which no conversation reads.
+  const disk = join(mkdtempSync(join(tmpdir(), "dmz-notification-read-")), "disk.json");
+  writeFileSync(disk, JSON.stringify({ bsize: 4096, blocks: 100_000_000, bavail: 50_000_000 }));
+  const fixture = await launchVerificationServer({ ...process.env, DMZ_TEST_DISK_READING: disk }, undefined, undefined, undefined, undefined, []);
   const { url } = fixture.info;
   const stream = await openSse(`${url}/api/events`, {}, { as: fixture.auth! });
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
@@ -55,5 +62,6 @@ it("opening a conversation reads its notifications in the feed and tells every o
   } finally {
     stream.close();
     await fixture.close();
+    rmSync(dirname(disk), { recursive: true, force: true });
   }
 }, 90_000);

@@ -165,6 +165,7 @@ export function createVault({ db, transaction, seal, open, refOf }: MessengerDb,
       db.prepare("INSERT INTO refusals (channel, why, at) VALUES (?, ?, ?) ON CONFLICT (channel) DO UPDATE SET why = excluded.why, at = excluded.at").run(channel, why, now());
     },
     accept(channel: string): void { db.prepare("DELETE FROM refusals WHERE channel = ?").run(channel); },
+    drop(channel: string, name: string): void { db.prepare("DELETE FROM secrets WHERE channel = ? AND name = ?").run(channel, name); },
   };
 }
 export type Vault = ReturnType<typeof createVault>;

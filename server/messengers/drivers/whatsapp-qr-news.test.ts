@@ -129,6 +129,12 @@ describe("what comes with a file", () => {
     for (const type of [AssociationType.HD_IMAGE_DUAL_UPLOAD, AssociationType.HD_VIDEO_DUAL_UPLOAD, AssociationType.MOTION_PHOTO, AssociationType.ORIGINAL_IMAGE_DUAL_UPLOAD]) expect(read(of(type)), String(type)).toEqual({ is: "nothing" });
   });
 
+  it("may have come with others when it is a file that names no album: WhatsApp Web marks none (2027-01-01-21)", () => {
+    expect(news({ imageMessage: file })).toMatchObject({ joins: true });
+    expect(news({ documentMessage: file })).toMatchObject({ joins: true });
+    for (const message of [{ conversation: "oi" }, { audioMessage: file }, { audioMessage: { ...file, ptt: true } }, { imageMessage: file, messageContextInfo: { messageAssociation: { associationType: AssociationType.MEDIA_ALBUM, parentMessageKey: { id: "ALBUM" } } } }]) expect(news(message)).not.toHaveProperty("joins");
+  });
+
   it("to be seen once is not read, not even what is written on it", () => {
     for (const message of [{ viewOnceMessage: { message: { imageMessage: { ...file, caption: "segredo" } } } }, { viewOnceMessageV2: { message: { videoMessage: file } } }, { viewOnceMessageV2Extension: { message: { audioMessage: file } } }, { imageMessage: { ...file, viewOnce: true, caption: "segredo" } }, { audioMessage: { ...file, viewOnce: true, ptt: true } }]) {
       expect(news(message), JSON.stringify(message)).toEqual({ ...PLAIN, unsupported: "other" });

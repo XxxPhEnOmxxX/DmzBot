@@ -1195,7 +1195,7 @@ describe("who may use a server", () => {
   const share: NonNullable<InternalMcpDeps["share"]> = {
     act: async (action, body) => { acted.push([action, body]); return { status: 202, text: "A card is now visible to the person." }; },
     groupsHint: () => "\nA whole group is written among bots.",
-    releasedTo: (name) => (name === "linear" ? ["Kiwi"] : []),
+    releaseOf: (name) => (name === "linear" ? { releasedTo: ["group:Sales"], except: ["Kiwi"] } : { releasedTo: [] }),
     apps: async () => [{ name: "app:gmail", releasedTo: ["all"] }],
     apply: async () => ({ state: "applied", text: "Released linear." }),
     seen: async () => null,
@@ -1212,7 +1212,7 @@ describe("who may use a server", () => {
   it("lists who may use each server and the company's apps", async () => {
     const t = fixture({ share, servers: { linear } });
     const { body } = await t.call("GET");
-    expect(body.text).toContain('"releasedTo":["Kiwi"]');
+    expect(body.text).toContain('"releasedTo":["group:Sales"],"except":["Kiwi"]');
     expect(body.text).toContain("app:gmail");
     expect(body.text).toContain("A whole group is written among bots.");
   });

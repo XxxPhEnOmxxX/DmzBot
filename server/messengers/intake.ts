@@ -207,12 +207,13 @@ export function createIntake(deps: IntakeDeps) {
     if (alone === 0) return { is: "ready", entries: [all[0]!] };
     const entries = alone < 0 ? all : all.slice(0, alone);
     if (held.delete(conversation)) return { is: "ready", entries };
-    const lead = entries[0]!, album = lead.first.news.is === "message" ? lead.first.news.album : undefined;
-    if (album === undefined && !lead.first.missed) return { is: "ready", entries: [lead] };
+    const lead = entries[0]!, album = lead.first.news.is === "message" ? lead.first.news.album : undefined, joins = lead.first.news.is === "message" && lead.first.news.joins === true;
+    if (album === undefined && !joins && !lead.first.missed) return { is: "ready", entries: [lead] };
     const together: Entry[] = [];
     for (const entry of entries) {
       const { news, missed } = entry.first;
-      if (entry !== lead && !(lead.first.missed && missed) && !(album !== undefined && news.is === "message" && news.album === album)) break;
+      const sentWith = news.is === "message" && (joins ? news.joins === true || news.album !== undefined : album !== undefined && news.album === album);
+      if (entry !== lead && !(lead.first.missed && missed) && !sentWith) break;
       together.push(entry);
     }
     const last = Math.max(...together.map(({ first: { receivedAt } }) => receivedAt));

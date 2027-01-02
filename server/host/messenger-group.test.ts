@@ -12,18 +12,18 @@ import { createMessengerGroup, type SaidInGroup } from "./messenger-group.ts";
 
 const HOUR = 60 * 60_000, DAY = 24 * HOUR;
 let dir: string, lines: WorkLines, channels: MessengerDb, readable: boolean, cut: boolean, clock: number, works: string[], said: string[];
-let tasks: Array<TaskRecord & { bot: string; creationKey?: string }>, groups: ReturnType<typeof createMessengerGroup>;
+let zones: Record<string, string>, tasks: Array<TaskRecord & { bot: string; creationKey?: string }>, groups: ReturnType<typeof createMessengerGroup>;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dmz-group-"));
-  clock = new Date(2026, 11, 28, 9, 5).getTime(); readable = true; cut = false; tasks = []; works = []; said = [];
+  clock = new Date(2026, 11, 28, 9, 5).getTime(); readable = true; cut = false; tasks = []; works = []; said = []; zones = {};
   lines = openWorkLines(dir, { now: () => clock }); channels = openMessengers(dir);
   for (const [id, channel, kind] of [["sales", "office", "group"], ["family", "office", "group"], ["lia", "office", "direct"]]) {
     channels.db.prepare("INSERT INTO conversations (id, channel, ref, kind, sealed, last_at) VALUES (?, ?, ?, ?, x'00', 1)").run(id!, channel!, channels.refOf(`conversation/${channel}`, id!), kind!);
   }
   const tasksOf = (bot: string) => tasks.filter((task) => task.bot === bot);
   groups = createMessengerGroup({
-    db: channels.db, refOf: channels.refOf, channelName: (id) => (id === "office" ? "Office" : null), now: () => clock,
+    db: channels.db, refOf: channels.refOf, channelName: (id) => (id === "office" ? "Office" : null), now: () => clock, zone: (conversation) => zones[conversation],
     busy: (_bot, threadId) => works.includes(threadId),
     lines: { registry: () => (readable ? lines : null), refusal: () => new Error("the lines cannot be read") } as never,
     store: {
@@ -76,6 +76,12 @@ describe("a group's conversation", () => {
     expect(tasks[0]!.openedBy).toMatchObject({ kind: "contact", botId: "a" });
     expect(tasks[0]!.title).toBe("Office · 2026-12-28 09:05");
     expect(JSON.stringify(tasks)).not.toContain("sales");
+  });
+
+  it("is titled with the hour of whoever answers for the group", () => {
+    zones.sales = "Asia/Tokyo";
+    groups.groupThread("sales", "a");
+    expect(tasks[0]!.title).toBe(`Office · ${new Date(clock + 9 * HOUR).toISOString().slice(0, 16).replace("T", " ")}`);
   });
 
   it("is a new session of the same line at the first call a day after it opened, and not before", () => {

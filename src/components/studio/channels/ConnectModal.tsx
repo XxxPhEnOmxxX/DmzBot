@@ -153,7 +153,7 @@ function Steps({ channel, kind, changed, onClose, every }: { channel: MessengerV
     const limits = setup.filter((field) => field.limit), how = kindText(channel.kind, "how"), note = kindText(channel.kind, "note"), risk = risky && kindText(channel.kind, "risk");
     const shown = opened || invalid, blocked = missing || invalid || (risky && !accepted);
     const input = (field: ChannelSetup) => <TextField key={field.name} label={labelOf(channel.kind, field.name)} variant={field.secret ? "password" : "text"} autoComplete="off"
-      help={field.secret && kept ? t("studio.connect.keeps") : field.limit ? t("studio.connect.default", { value: field.limit.usual }) : kindText(channel.kind, `help.${field.name}`) ?? (field.optional ? t("studio.connect.optional") : undefined)}
+      help={field.secret && kept && !field.forgotten ? t("studio.connect.keeps") : field.limit ? t("studio.connect.default", { value: field.limit.usual }) : kindText(channel.kind, `help.${field.name}`) ?? (field.optional ? t("studio.connect.optional") : undefined)}
       error={field.limit && wrong(field, value(field.name)) ? t("studio.connect.notANumber", { least: field.limit.least }) : null}
       value={typed[field.name] ?? ""} onChange={(next) => setTyped((held) => ({ ...held, [field.name]: next }))} />;
     return <form className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); if (!blocked) void send(fields()); }}>

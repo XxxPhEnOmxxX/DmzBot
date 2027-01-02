@@ -13,7 +13,7 @@ afterEach(() => { for (const close of closes.splice(0)) close(); });
 
 const BOT = { id: "b-fig", name: "Fig" };
 
-function fixture({ inactive = false, broken = false } = {}) {
+function fixture({ inactive = false, broken = false, bots = [] as object[] } = {}) {
   const { db, close } = temporaryIdentity();
   closes.push(close);
   const grants = createResourceGrants(db);
@@ -21,7 +21,7 @@ function fixture({ inactive = false, broken = false } = {}) {
   grants.setTargets(mcpResource("erp"), [botTarget(BOT.id)], "cli");
   const asked: string[] = [], made: string[] = [];
   const shareFor = createMcpShareHost({
-    store: { bot: () => BOT, bots: [BOT] },
+    store: { bot: () => BOT, bots: bots.length ? bots : [BOT] },
     cfg: { mcpServers: { erp: { type: "http", url: "https://erp.example/mcp", enabled: true } } },
     teamConnections: { turnPerson: () => null, personApps: () => [] },
     mcpServersHost: { cutTakesEffect: () => "now" },
@@ -43,6 +43,21 @@ function fixture({ inactive = false, broken = false } = {}) {
   const share = (generation?: string) => shareFor(BOT as never, "t1", generation, { propose: () => ({ text: "card" }), language: () => undefined });
   return { share, grants, asked, made };
 }
+
+describe("who goes without a server released to every bot", () => {
+  it("is every bot that is not hidden, named only where everyone who sees the chat may see it", () => {
+    const blocking = (id: string, name: string, extra: object = {}) => ({ id, name, mcpServers: [], ...extra });
+    const t = fixture({ bots: [blocking("b-kiwi", "Kiwi"), blocking("b-boss", "Boss", { visibility: "admins" }), blocking("b-gone", "Gone", { hidden: true })] });
+    t.grants.setTargets(mcpResource("erp"), ["all"], "cli");
+    expect(t.share("g1").releaseOf("erp")).toEqual({ releasedTo: ["all"], except: ["Kiwi", "another bot"] });
+  });
+
+  it("says nothing of somebody else's own bot, not even in the count", () => {
+    const t = fixture({ bots: [{ id: "b-ana", name: "DmzBot", mcpServers: [], defaultBot: { person: "ana@aurora.test" }, visibility: "admins" }] });
+    t.grants.setTargets(mcpResource("erp"), ["all"], "cli");
+    expect(t.share("g1").releaseOf("erp")).toEqual({ releasedTo: ["all"] });
+  });
+});
 
 describe("who the Studio's history says made it", () => {
   it("is who the turn acts for, in the conversation", async () => {

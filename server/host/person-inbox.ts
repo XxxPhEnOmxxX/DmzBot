@@ -75,6 +75,8 @@ export interface Delivery {
   from: { name: string; email?: string; botId?: string };
   via?: { botId: string; name: string };
   reason?: InboxItem["reason"];
+  /** The channel this notice says to connect again. */
+  channel?: string;
   to?: Item["to"];
   asker?: string;
   origin?: Origin;
@@ -318,7 +320,7 @@ export function createPersonInbox(deps: PersonInboxDeps) {
         ? { origin: { ...origin, title: titleOf(origin), ...(origin.messageId ? {} : focusOf(origin.threadId)) } }
         : {}),
       ...(delivery.to ? { replies: true as const } : {}), ...(delivery.reason ? { reason: delivery.reason } : {}),
-      ...(delivery.assistant ? { assistant: true as const } : {}),
+      ...(delivery.assistant ? { assistant: true as const } : {}), ...(delivery.channel ? { channel: delivery.channel } : {}),
     };
     const posted = store.appendMessage(at.threadId, delivery.card
       ? { role: "bot", kind: "options", text: delivery.text, card: { ...delivery.card }, inbox: wire }
@@ -565,7 +567,7 @@ export function createPersonInbox(deps: PersonInboxDeps) {
         return {
           id: item.id, kind: item.kind, tab: tabOf(item, posted), from: posted.inbox?.from ?? { name: item.from }, ...(posted.inbox?.via ? { via: posted.inbox.via } : {}),
           ...(posted.inbox?.origin ? { origin: posted.inbox.origin } : {}), text: clip(posted.text ?? item.text, ROW_TEXT_MAX), at: item.at, unread: !item.seen,
-          ...(posted.inbox?.replies ? { replies: true as const } : {}), ...(posted.inbox?.reason ? { reason: posted.inbox.reason } : {}), ...(posted.inbox?.answers?.length ? { answers: posted.inbox.answers } : {}),
+          ...(posted.inbox?.replies ? { replies: true as const } : {}), ...(posted.inbox?.reason ? { reason: posted.inbox.reason } : {}), ...(posted.inbox?.answers?.length ? { answers: posted.inbox.answers } : {}), ...(posted.inbox?.channel ? { channel: posted.inbox.channel } : {}),
           ...replyPlace(item),
           ...(item.kind === "ask" && posted.card ? { card: posted.card } : {}),
         };

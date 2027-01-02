@@ -42,6 +42,13 @@ describe("the notice that a channel is out", () => {
     expect(told.at(-1)!.text, "nothing gets there until it is paid").toMatch(/payment/);
   });
 
+  it("carries the channel wherever connecting it again is what the notice asks", () => {
+    const f = fixture(), whys: Outage[] = ["down", "banned", "signed-out", "credentials", "in-use", "limited", "unpaid"];
+    for (const why of whys) f.outage.out("one", why);
+    const rows = f.team.inbox.view(personKeyOf(BEN.email))!.rows.toReversed();
+    expect(rows.map(({ channel }) => channel)).toEqual(["one", "one", "one", "one", "one", undefined, undefined]);
+  });
+
   it("ends by itself when the channel is back, and only that channel's", () => {
     const f = fixture();
     f.outage.out("one", "banned");

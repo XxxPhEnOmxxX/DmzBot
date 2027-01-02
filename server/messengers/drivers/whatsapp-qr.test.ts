@@ -17,7 +17,7 @@ describe("the connection to WhatsApp, declared", () => {
     expect(driver.can.service, "whoever asks one for no more is not written to by the other").toBe(WHATSAPP_OFFICIAL.service);
     expect(driver.can.media).toEqual({ in: { image: 16e6, audio: 16e6, voice: 16e6, document: 100e6 }, out: { image: 16e6, audio: 16e6, voice: 16e6, document: 100e6 } });
     const limit = (name: string, usual: number, least: number, looser: string) => ({ name, secret: false, optional: true, limit: { usual, least, looser } });
-    expect(driver.setup).toEqual([{ name: "phone", secret: true, optional: true }, limit("waitSeconds", 30, 0, "under"), limit("perHour", 4, 1, "over"), limit("newPerDay", 20, 0, "over"), limit("warmDays", 14, 1, "under")]);
+    expect(driver.setup).toEqual([{ name: "phone", secret: true, optional: true, forgotten: true }, limit("waitSeconds", 30, 0, "under"), limit("perHour", 4, 1, "over"), limit("newPerDay", 20, 0, "over"), limit("warmDays", 14, 1, "under")]);
     expect(driver.risky, "the service forbids it: whoever connects accepts that").toBe(true);
   });
 
@@ -139,6 +139,17 @@ describe("pairing by a code typed on the phone", () => {
     expect(second.value).not.toBe(first.value);
     await f.fake.type(second.value, OURS);
     await f.is({ is: "on" });
+  }, 60_000);
+
+  // The screen says a blank phone shows the QR code: one typed for a pairing that did not finish does not answer for it.
+  it("left unfinished and connected again with the phone blank, shows the QR code", async () => {
+    const f = await fixture();
+    await f.connect("one", { phone: OURS.phone });
+    expect(await f.shown()).toMatchObject({ show: "code" });
+    await f.connect("one");
+    expect(await f.shown()).toMatchObject({ show: "qr" });
+    expect(f.vault.secretsOf("one").read("phone")).toBeNull();
+    expect(f.fake.codesAsked).toHaveLength(1);
   }, 60_000);
 
   it("refused for asking too much, asks no more and shows the QR code", async () => {
