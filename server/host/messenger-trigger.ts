@@ -55,9 +55,11 @@ export interface TriggerWorkDeps {
   /** Someone took this conversation over: its work ending does not close it. */
   kept(threadId: string): boolean;
   tell(news: TriggerNotice): void;
+  /** The time zone of a person, by key. */
+  zone?(person: string): string | undefined;
 }
 
-export function createTriggerWork({ events, triggers, channelName, check, runs, lines, store, refOf, kept, tell }: TriggerWorkDeps) {
+export function createTriggerWork({ events, triggers, channelName, check, runs, lines, store, refOf, kept, tell, zone }: TriggerWorkDeps) {
   let timer: ReturnType<typeof setTimeout> | undefined, started = false, stopped = false, retryAt = 0;
   /** Runs the server let go of, whose end is no failure. */
   const letGo = new Set<string>();
@@ -156,7 +158,7 @@ export function createTriggerWork({ events, triggers, channelName, check, runs, 
     const tasks = store.tasks(bot.id);
     const task = tasks.find((one) => one.creationKey === creationKey && !one.closedBy)
       // Of a subject and of no person: who only talks with the bot does not find it (host/conversation-person.ts).
-      ?? store.createTask(bot.id, sessionTitle(trigger.name, Date.now(), tasks.map(({ title }) => title)), false, undefined, { kind: "channel", botId: bot.id, name: bot.name, at: Date.now() }, undefined, undefined, undefined, undefined, creationKey);
+      ?? store.createTask(bot.id, sessionTitle(trigger.name, Date.now(), tasks.map(({ title }) => title), zone?.(personKeyOf(trigger.responsible))), false, undefined, { kind: "channel", botId: bot.id, name: bot.name, at: Date.now() }, undefined, undefined, undefined, undefined, creationKey);
     if (!task) throw new Error("The conversation of this trigger could not be opened.");
     registry.startSession(keyOf(trigger, place), task.threadId);
     return task.threadId;

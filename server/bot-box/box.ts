@@ -13,6 +13,7 @@ import { writeFileAtomic } from "../atomic.ts";
 import { engineInstallRoots } from "../engine-roots.ts";
 import { homeProgramDirs, resetPathCache } from "../env-path.ts";
 import { SERVER_ROOT, resolveProxy } from "../proxy-paths.ts";
+import { holdCodexFolders } from "./codex-folders.ts";
 import { bridgedCommand, usesNodeBridge, type BridgeTools } from "./bridge.ts";
 import { GITHUB_GRANT, boxGithubGit } from "../github/git-access.ts";
 import { brokerRewrite, declaredRewrite } from "./broker-env.ts";
@@ -180,7 +181,8 @@ export class BoxRunner {
     const request: BoxRequest = { ...given, ...(audience ? { audience } : {}), ...(preview ? { relay: preview.socketPath } : {}), ...(homed ? { shared: homed.shared, signInFolders: homed.signInFolders } : {}) };
     const extraFds: number[] = [];
     const seccomp = this.options.seccompFile && !this.options.setup.mutate?.has("no-seccomp") ? this.options.seccompFile : null;
-    const signIns = request.home ? homed?.masks : signInMasks({ home: this.options.setup.home, dataDir: this.options.setup.dataDir, env: request.env, engine: request.engine, serverMode: this.options.serverMode });
+    const kept = request.home ? homed?.masks : signInMasks({ home: this.options.setup.home, dataDir: this.options.setup.dataDir, env: request.env, engine: request.engine, serverMode: this.options.serverMode });
+    const signIns = holdCodexFolders({ home: request.home ?? this.options.setup.home, dataDir: this.options.setup.dataDir, audience: Boolean(request.home), envs: [request.env, process.env] }, kept);
     const plan = planBox({ ...this.options.setup, seccompFd: seccomp ? BOX_SECCOMP_FD : undefined }, request, signIns);
     const mutate = this.options.setup.mutate;
     const env = mutate?.has("env-all")

@@ -566,6 +566,16 @@ describe("ProviderRegistry", () => {
     expect(registry.entries()).toHaveLength(0);
     expect(registry.get("a")).toBeNull();
   });
+
+  it("stopAll ends every live instance and still answers which AI a message is for", async () => {
+    const fake = makeFakeDriver();
+    const registry = new ProviderRegistry([fake.driver]);
+    await registry.load({ a: { driver: "fake" }, b: { driver: "fake" } });
+
+    await registry.stopAll();
+    expect(fake.disposed.sort()).toEqual(["a", "b"]);
+    expect(registry.get("a")?.instanceId).toBe("a");
+  });
 });
 
 describe.skipIf(process.platform === "win32")("installing an npm engine from Settings", () => {

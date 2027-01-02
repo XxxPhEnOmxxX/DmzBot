@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { openMessengers } from "../messengers/db.ts";
 import type { TaskRecord } from "../store.ts";
@@ -13,11 +13,11 @@ import { createMessengerContact } from "./messenger-contact.ts";
 const LIA = "l".repeat(43), RUI = "r".repeat(43);
 let marked: unknown[], dir: string, lines: WorkLines, readable: boolean, tasks: Array<TaskRecord & { bot: string; creationKey?: string }>, words: string[], saidAt: number, cut: boolean;
 let ended: unknown[][], fails: string | undefined, works: string[], dropped: string[], filesStay: string[];
-let contacts: ReturnType<typeof createMessengerContact>, passedOn: unknown[][], known: DatabaseSync;
+let zones: Record<string, string>, contacts: ReturnType<typeof createMessengerContact>, passedOn: unknown[][], known: DatabaseSync;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dmz-contact-"));
-  lines = openWorkLines(dir); readable = true; tasks = []; words = []; saidAt = 0; cut = false; ended = []; fails = undefined; works = []; dropped = []; filesStay = []; passedOn = [];
+  lines = openWorkLines(dir); readable = true; tasks = []; words = []; saidAt = 0; cut = false; ended = []; fails = undefined; works = []; dropped = []; filesStay = []; passedOn = []; zones = {};
   const db = new DatabaseSync(":memory:");
   known = db;
   db.exec("CREATE TABLE contacts (id TEXT, channel TEXT, ref TEXT); CREATE TABLE contact_refs (channel TEXT, ref TEXT, contact TEXT)");
@@ -41,7 +41,7 @@ beforeEach(() => {
       tasks = tasks.filter((task) => task.bot !== bot || !threadIds.includes(task.threadId));
       for (const threadId of threadIds) lines.forgetThread(threadId);
     },
-    db, channelName: () => "Office", now: () => new Date(2026, 11, 28, 9, 5).getTime(),
+    db, channelName: () => "Office", now: () => new Date(2026, 11, 28, 9, 5).getTime(), zone: (channel, bot) => zones[`${channel}/${bot}`],
     lines: { registry: () => (readable ? lines : null), refusal: () => new Error("the lines cannot be read") } as never,
     store: {
       bots: [{ id: "a" }, { id: "b" }, { id: "c" }], bot: (id: string) => ({ id, name: `Bot ${id}` }), tasks: tasksOf, messagesFor: () => words.map((text) => ({ role: "user", text, at: saidAt })),
@@ -79,6 +79,15 @@ describe("a contact's conversation", () => {
         expect(waits(at), state).toBe(still);
       }
     } finally { store.close(); }
+  });
+
+  it("is titled with the hour of whoever answers for the channel with that bot", () => {
+    vi.stubEnv("TZ", "UTC");
+    zones["office/a"] = "America/Sao_Paulo";
+    contacts.contactThread("office", "a", "lia");
+    contacts.contactThread("office", "b", "lia");
+    expect(tasks.map((task) => task.title)).toEqual(["Office · 2026-12-28 06:05", "Office · 2026-12-28 09:05"]);
+    vi.unstubAllEnvs();
   });
 
   it("is one for each contact, bot and channel, and the same at every message", () => {

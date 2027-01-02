@@ -191,6 +191,32 @@ describe("several messages in one delivery", () => {
     expect(box.texts()).toEqual(["one+two", "apart"]);
   });
 
+  it("are files sent together that say nothing of it, until something else comes or they stop (2027-01-01-21)", async () => {
+    const box = fixture(), loose = (text: string, more: Partial<Text> = {}) => message(text, { joins: true, ...more });
+    await box.receive(loose("one"));
+    await box.settle(SECOND);
+    expect(box.texts()).toEqual([]);
+    await box.receive(loose("two"));
+    await box.receive(message("marked", { album: "A" }));
+    await box.settle(5 * SECOND);
+    expect(box.texts()).toEqual(["one+two+marked"]);
+    await box.receive(loose("three"));
+    await box.receive(message("words"));
+    await box.settle(5 * SECOND);
+    expect(box.texts().slice(1)).toEqual(["three", "words"]);
+    await box.receive(loose("alone"));
+    await box.settle(1_499);
+    expect(box.texts()).toHaveLength(3);
+    await box.settle(1);
+    expect(box.texts().at(-1)).toBe("alone");
+    box.persons["id-eve"] = "p_eve";
+    await box.receive(loose("hers"));
+    await box.receive(loose("another's", { from: EVE }));
+    await box.receive(loose("hers too"));
+    await box.settle(5 * SECOND);
+    expect(box.texts().slice(4).sort()).toEqual(["another's", "hers+hers too"]);
+  });
+
   it("are those that came while the channel was away, each with its own time", async () => {
     const box = fixture(), first = message("one", { at: 1 }), second = message("two", { at: 2 });
     await box.receive(first, true);

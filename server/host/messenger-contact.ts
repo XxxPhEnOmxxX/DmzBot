@@ -28,6 +28,8 @@ export interface MessengerContactDeps {
   /** Moves the files made in these conversations away. Rejects when some are still there. */
   dropFiles(threadIds: string[]): Promise<void>;
   deleteTasks(bot: string, threadIds: string[]): unknown;
+  /** The time zone of whoever answers for the channel with this bot. */
+  zone?(channel: string, bot: string): string | undefined;
   now?(): number;
   /** They asked for no more: what a bot owes them in this conversation is kept for who answers for it. */
   stopped?(threadId: string): void;
@@ -58,7 +60,7 @@ export const isContactThread = (store: Pick<Store, "botByThread" | "taskByThread
   return bot !== undefined && bot !== null && store.taskByThread(bot.id, threadId)?.openedBy?.kind === "contact";
 };
 
-export function createMessengerContact({ db, store, lines, channelName, endSession, busy, dropFiles, deleteTasks, passedOn, stopped, nameOf, now = Date.now }: MessengerContactDeps) {
+export function createMessengerContact({ db, store, lines, channelName, endSession, busy, dropFiles, deleteTasks, passedOn, stopped, nameOf, zone, now = Date.now }: MessengerContactDeps) {
   const refOf = (channel: string, contact: string): string | null => {
     const ref = db.prepare("SELECT ref FROM contacts WHERE id = ? AND channel = ?").get(contact, channel)?.ref;
     return typeof ref === "string" ? ref : null;
@@ -95,7 +97,7 @@ export function createMessengerContact({ db, store, lines, channelName, endSessi
       registry.openSession(line.id, made.threadId, from);
       return made.threadId;
     }
-    const title = sessionTitle(name, now(), store.tasks(botId).map((task) => task.title));
+    const title = sessionTitle(name, now(), store.tasks(botId).map((task) => task.title), zone?.(channel, botId));
     const task = store.createTask(botId, title, false, undefined, { kind: "contact", botId: bot.id, name: bot.name, at: now() }, undefined, undefined, undefined,
       // Before it is shown to anybody: its line says who may read it.
       ({ threadId }) => registry.openSession(line.id, threadId, from), creationKey);

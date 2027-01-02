@@ -605,6 +605,15 @@ describe("an AI that is signed out", () => {
     expect(takeover().instance.refusedText("claude").key).toBe("chat.notice.engineSignedOut");
     expect(takeover({ tokenHeld: () => true }).instance.tell(KAI, CLAUDE_ON, { scope: "signed-out" })?.text?.key).toMatch(/tokenRefused/);
   });
+
+  it("words a turn refused as it ran the same way, and leaves the words of what signing in does not fix", () => {
+    const { refusedAs } = takeover().instance, out = { message: "Not logged in · Please run /login", setup: true };
+    expect(refusedAs("claude", out)).toEqual({ key: "chat.notice.engineSignedOut", params: { name: "Claude" } });
+    for (const other of [{ ...out, setup: false }, { ...out, claudeUpdate: true }, { message: "Codex is not installed on this computer", setup: true }, { message: "Your Claude account is out of credits.", setup: true }]) {
+      expect(refusedAs("claude", other), JSON.stringify(other)).toBeUndefined();
+    }
+    expect(refusedAs(undefined, out)).toBeUndefined();
+  });
 });
 
 it("sends a signed-out AI's turns only to the backups a turn its AI never started would get", () => {

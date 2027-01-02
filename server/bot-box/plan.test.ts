@@ -245,7 +245,12 @@ linuxBox("the box plan", () => {
     expect(at("--tmpfs", dataDir)).toBeLessThan(at("--bind", own));
     expect(at("--bind", own)).toBeLessThan(at("--bind-try", `${own}/.claude/.credentials.json`));
     expect(args.join(" ")).toContain(`--bind-try /data/.claude/.credentials.json ${own}/.claude/.credentials.json`);
-    expect(args.filter((arg) => arg.startsWith(`${own}/.dmz-folders`) || arg === `${own}/.claude-work`)).toEqual([]);
+    // Of the moved folders only the one the environment names is written; the rest are read-only (codex-folders.ts).
+    const moved = `${own}/.dmz-folders`;
+    expect(args.join(" ")).toContain(`--ro-bind-try ${moved} ${moved} --bind-try ${moved}/CODEX_HOME-abc ${moved}/CODEX_HOME-abc`);
+    expect(visibleInBox(plan, `${moved}/CODEX_HOME-abc/sessions`)).toBe("rw");
+    expect(visibleInBox(plan, `${moved}/CODEX_HOME-other`)).toBe("ro");
+    expect(args).not.toContain(`${own}/.claude-work`);
     // Without an engine home (a My Cloud, a desktop) the box has the server's HOME as before.
     expect(visibleInBox(turn(), "/data/.claude/projects/p/s.jsonl")).toBe("rw");
   });

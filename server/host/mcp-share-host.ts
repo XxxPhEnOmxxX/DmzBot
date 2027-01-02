@@ -1,5 +1,6 @@
 // What the mcp_server tool's release actions (routes/internal-mcp-release.ts) read for one bot in one conversation: who
 // is asking, the automation's mandate, the company's resources and the released addresses.
+import { defaultBotPerson } from "../../shared/default-bot.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { audienceWithin } from "../bot-visibility.ts";
 import * as composio from "../composio.ts";
@@ -44,6 +45,7 @@ export function createMcpShareHost(deps: McpShareHostDeps) {
     // With no generation a card's answer is applying: a person is there.
     const unattended = () => (generation === undefined ? null : deps.mandates().unattended(turn));
     const personId = (key: string | null | undefined) => (key ? deps.identity.people.byKey(key)?.id : undefined);
+    const told = (bot: BotRecord) => bot.id === sender.id || audienceWithin(audienceOf(sender), audienceOf(bot));
     return createMcpShare({
       release: createResourceRelease({
         grants: deps.identity.resourceGrants,
@@ -54,7 +56,9 @@ export function createMcpShareHost(deps: McpShareHostDeps) {
         cutTakesEffect: deps.mcpServersHost.cutTakesEffect,
       }),
       // Security: everyone who sees this chat may see the names, so a restricted bot's name stays with its own audience.
-      bots: () => deps.store.bots.filter((bot) => !bot.hidden && (bot.id === sender.id || audienceWithin(audienceOf(sender), audienceOf(bot)))),
+      bots: () => deps.store.bots.filter((bot) => !bot.hidden && told(bot)),
+      // Security: what somebody else's own bot uses is theirs, so it is not even counted.
+      everyBot: () => deps.store.bots.filter((bot) => !bot.hidden && (!defaultBotPerson(bot) || told(bot))),
       groups: () => [...deps.identity.org.read().units.values()].filter((unit) => !unit.archived),
       lineOf: (botId) => unitLine(deps.identity.org.read().units, deps.store.bot(botId)?.unitId),
       stands: (node) => {

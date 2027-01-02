@@ -30,6 +30,7 @@
 //   FAKE_CLAUDE_CONTROL_LOG  JSON-lines file every control_response the host writes is appended to
 //   FAKE_CLAUDE_MCP_RECONNECT  JSON-lines file: an mcp_reconnect control_request is appended to it and answered with
 //     success, as Claude Code 2.1.321 answers once the server is connected again; "refuse" answers it as a failure
+//   FAKE_CLAUDE_UID  0: refuse full access as the real CLI refuses root (2.1.358), unless IS_SANDBOX=1
 //   FAKE_CLAUDE_LAUNCHES  JSON-lines file every stream-json process appends its {pid, argv} to as it starts
 //   FAKE_CLAUDE_STARTUP_MS  ms a stream-json process takes to start up before it reads its input, as the real CLI takes
 //     seconds to load and connect its MCP servers
@@ -1732,6 +1733,10 @@ function answerSdkControl(control: { request_id: unknown; request: Record<string
 }
 
 if (process.env.FAKE_CLAUDE_LAUNCHES) appendFileSync(process.env.FAKE_CLAUDE_LAUNCHES, `${JSON.stringify({ pid: process.pid, argv })}\n`);
+if (process.env.FAKE_CLAUDE_UID === "0" && process.env.IS_SANDBOX !== "1" && (argv.includes("bypassPermissions") || argv.includes("--allow-dangerously-skip-permissions"))) {
+  process.stderr.write("--dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons\n");
+  process.exit(1);
+}
 let buf = "";
 process.stdin.on("data", (c) => {
   buf += c;

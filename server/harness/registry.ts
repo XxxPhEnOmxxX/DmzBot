@@ -768,11 +768,17 @@ export class ProviderRegistry {
     );
   }
 
-  async disposeAll() {
+  /** Ends every engine and keeps the list: a stopping server still takes messages, and asks here which AI each is for
+   * (server/index.ts, toEngine). */
+  async stopAll() {
     for (const instanceId of this.retries.keys()) this.stopRetry(instanceId);
     for (const { off } of this.turns.values()) off();
     this.turns.clear();
     await Promise.allSettled(this.instances().map((i) => i.dispose()));
+  }
+
+  async disposeAll() {
+    await this.stopAll();
     this.byId.clear();
     this.cliByInstance.clear();
     this.lastSnapshots.clear();

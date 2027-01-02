@@ -28,6 +28,8 @@ export function createMessengerOutage(deps: MessengerOutageDeps) {
         const person = personKeyOf(id), language = deps.language(person);
         deps.inbox().tellOnce(person, about(channel, why), {
           kind: "notice", from: { name: "DmzBot" }, notify: "incident",
+          // Connecting again ends neither a limit nor a missing payment.
+          ...(why === "limited" || why === "unpaid" ? {} : { channel }),
           title: serverLine(language, why === "limited" || why === "unpaid" ? "server.messengers.limitedTitle" : "server.messengers.outTitle", { channel: name }), text: serverLine(language, NOTICES[why], { channel: name }),
         });
       }
