@@ -94,6 +94,16 @@ describe("the connection of a channel", () => {
     expect(button("Connect")!.disabled).toBe(false);
   });
 
+  it("does not say that a secret the connection forgets stays, and shows the field's own text", async () => {
+    fields = [{ name: "phone", secret: true, optional: true, forgotten: true }, { name: "pin", secret: true, optional: true }];
+    pairing = { state: "refused", step: null };
+    await draw(channel({ kind: MESSENGER_KIND.whatsappQr, on: true, state: "refused", why: "signed-out" }));
+    await press("Start over");
+    const helpOf = (label: string) => document.getElementById(input(label).getAttribute("aria-describedby")!)!.textContent;
+    expect(helpOf("Phone number")).toBe("Only to pair by code, without a camera. Left blank, the QR code is shown.");
+    expect(helpOf("PIN")).toBe("Leave it empty to keep the one in use.");
+  });
+
   it("shows the QR to read, says when it changed, and offers the fields again", async () => {
     fields = [{ name: "phone", secret: true, optional: true }];
     pairing = { state: "pairing", step: { show: "qr", value: "first-made-up", until: Date.now() + 60_000 } };

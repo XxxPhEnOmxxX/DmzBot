@@ -4,6 +4,7 @@ import { t } from "@/lib/i18n";
 import { readInboxLine } from "@/state/inbox";
 import { ChatMarkdown } from "../ChatMarkdown";
 import { InboxSender } from "../InboxLine";
+import { NoticeConnect } from "../studio/channels/ChannelConnect";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "../SidebarPopoverMenu";
 import { threadUpdatedLabel } from "../SidebarThreadRow";
 import { InboxAnswer } from "./InboxAnswer";
@@ -95,6 +96,7 @@ export function InboxReading({ view, row, now, position, onStep }: {
               {said.map((message) => <ChatMarkdown key={message.id} text={message.text!} />)}
               {words && <ChatMarkdown text={words} />}
             </div>
+            {row.channel && <NoticeConnect key={row.id} id={row.channel} className="mt-2" />}
           </div>
         </section>
         {row.answers?.map((given) => (

@@ -350,7 +350,12 @@ export function createSupervisor(deps: SupervisorDeps) {
         quiet(line);
         await end(line);
         if (stopping) return;
-        if (fresh) vault.replace(id, fresh); else vault.accept(id);
+        if (fresh) vault.replace(id, fresh);
+        else {
+          vault.accept(id);
+          // Left blank, it means none: what was typed for a connection that did not finish does not answer for it.
+          for (const { name, forgotten } of driver.setup) if (forgotten) vault.drop(id, name);
+        }
         // Read with the credential that was: the new one may open nothing for a while.
         delete line.accountName;
         line.falls = 0;

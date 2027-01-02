@@ -11,6 +11,7 @@ vi.mock("../../state/api", () => ({
   api: vi.fn(async (path: string, init?: RequestInit) => {
     server.calls.push({ path, method: init?.method ?? "GET", ...(init?.body ? { body: JSON.parse(String(init.body)) } : {}) });
     if (/^\/api\/threads\/[\w-]+\/messages\?/.test(path)) return { messages: server.context };
+    if (path === "/api/messengers") return { channels: [{ id: "c1", name: "Front desk", manages: true }] };
     return null;
   }),
 }));
@@ -18,6 +19,7 @@ vi.mock("../../state/api", () => ({
 import { initialState, StoreContext, type AppState } from "@/state/store";
 import { closeInbox, currentInboxPanel, currentInbox, openInbox, readInboxLine, setInboxView } from "@/state/inbox";
 import type { InboxRow, InboxView } from "../../../shared/inbox";
+import { t } from "@/lib/i18n";
 import { InboxPanel } from "./InboxPanel";
 import { answerKindOf, choicesLine, headlineOf, nextAfter, recommendedOf } from "./inbox-answer";
 
@@ -215,5 +217,18 @@ describe("a line read in full", () => {
     await click('[data-inbox-reading] [data-inbox-action="done"]');
     expect(server.calls).toContainEqual({ path: "/api/inbox/n1/done", method: "POST" });
     expect(currentInboxPanel().reading, "news was last in the list: the line above it opens").toBe("q2");
+  });
+});
+
+describe("the notice that a channel is out, read in the inbox", () => {
+  const out: InboxRow = { id: "o1", kind: "notice", tab: "info", unread: false, at: AT, from: { name: "DmzBot" }, text: "The channel Front desk is out.", channel: "c1" };
+  const connect = () => [...document.querySelectorAll<HTMLButtonElement>('[data-inbox-reading="o1"] button')].find((one) => one.textContent === t("studio.channels.connect"));
+
+  it("offers to connect that channel right there", async () => {
+    setInboxView(placeView([out]));
+    readInboxLine("o1");
+    await mount();
+    await act(async () => { await new Promise((go) => setTimeout(go, 0)); });
+    expect(connect()).toBeTruthy();
   });
 });

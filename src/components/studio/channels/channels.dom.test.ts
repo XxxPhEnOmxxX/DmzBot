@@ -332,6 +332,24 @@ describe("a link between a bot and a channel", () => {
 });
 
 describe("a bot's channels", () => {
+  it("connects the channel from its link, for who manages it alone", async () => {
+    channels = [channel({ kind: "telegram", state: "off", on: false })];
+    await family();
+    await press(button("Front desk"));
+    await press(button(t("studio.channels.connect")));
+    expect(document.querySelector("[data-studio-modal]")!.textContent).toContain(t("studio.connect.title", { channel: "Front desk" }));
+    expect(document.querySelector('[data-studio-modal] input[type="password"]')).toBeTruthy();
+
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    channels = [channel({ manages: false })];
+    await family();
+    await press(button("Front desk"));
+    expect(toggle("reply-direct")).toBeTruthy();
+    expect(button(t("studio.channels.connect"))).toBeUndefined();
+  });
+
+
   it("lists the links of this bot alone, each by its channel, and opens one", async () => {
     channels = [channel(), channel({ id: "c2", name: "Orders", links: [link({ id: "l2", to: { bot: "sales", name: "Sales" } })] })];
     await family();

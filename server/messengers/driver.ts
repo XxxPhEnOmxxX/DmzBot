@@ -41,8 +41,10 @@ export interface MessengerAbilities {
   service?: string;
 }
 
-/** `limit`: a whole number of at least `least`, `usual` when left blank; `looser` is the side of `usual` that asks more of the service. */
-export interface SetupField { name: string; secret: boolean; optional?: true; limit?: { usual: number; least: number; looser: "under" | "over" } }
+/** `forgotten`: a secret the connection drops once it has used it, so it is never said to be the one in use, and one
+ * left blank on connecting drops what was typed before.
+ * `limit`: a whole number of at least `least`, `usual` when left blank; `looser` is the side of `usual` that asks more of the service. */
+export interface SetupField { name: string; secret: boolean; optional?: true; forgotten?: true; limit?: { usual: number; least: number; looser: "under" | "over" } }
 
 /** A channel, to its connection. `settings` holds the setup fields that are not secret, and `address` what a connection of
  * it last said by `DriverContext.address`. */
