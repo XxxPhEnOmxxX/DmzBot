@@ -76,6 +76,6 @@ Cada um com grilling próprio, e nenhum começa sem pedido do usuário: [10](../
 Quem executa começa pela [passagem](2027-01-02-passagem-para-a-execucao.md): permissões, gate, site de testes e pendências.
 
 - Uma fase por vez. Fechada uma, a seguinte começa sem esperar o teste do usuário; o que ele apontar entra na frente.
-- Um gate completo no GitHub Actions no fim de cada fase; com ele verde, o site de testes é atualizado, mantendo os dados. O usuário já permitiu os dois.
+- Um gate completo no GitHub Actions no fim de cada fase; com ele verde, o site de testes é atualizado, mantendo os dados. O usuário já permitiu os dois. O repositório fica público só enquanto o gate roda, como diz a [passagem](2027-01-02-passagem-para-a-execucao.md#gate-completo).
 - Executoras em Sonnet 5.6 Medium, com revisão do agente principal.
 - Volta ao usuário só o que for dependência nova, exclusão de dados, segredo, gasto real fora da verba, gravação em sistema externo ou decisão de produto.
