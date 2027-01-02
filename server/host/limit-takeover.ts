@@ -246,6 +246,10 @@ export function createLimitTakeover(deps: LimitTakeoverDeps) {
   const refusedText = (instanceId: string): ServerText =>
     ({ key: tokenHeld(instanceId) ? "chat.notice.engineTokenRefused" : "chat.notice.engineSignedOut", params: { name: deps.engineName(instanceId) } });
 
+  /** The same of a turn that failed as it ran; undefined for what signing in does not fix (no credit, no program, an old one). */
+  const refusedAs = (instanceId: string | undefined, { message, setup, claudeUpdate }: { message: string; setup?: boolean; claudeUpdate?: boolean }): ServerText | undefined =>
+    (instanceId !== undefined && setup && !claudeUpdate && classifyError({ text: message }).reason === "auth" ? refusedText(instanceId) : undefined);
+
   /** Once for this stretch of `from`'s limit or sign-out, and for a sign-out again every SIGNED_OUT_REPEAT_MS: which AI carries
    * on for `bot` meanwhile, or that it waits. The words told, or null when there is nothing to say now. */
   const tell = (bot: Bot, from: ModelSelection, facts: { resetsAt?: number; scope?: TakeoverScope; backup?: ModelSelection }): { message: string; text?: ServerText } | null => {
@@ -359,6 +363,7 @@ export function createLimitTakeover(deps: LimitTakeoverDeps) {
      * shows. Nothing is recorded to go back, since the member's own AI is tried again on its next turn. */
     carryOnRows,
     refusedText,
+    refusedAs,
     /** True once per bot for each stretch of this limit or sign-out: the one incident its lead is told about, not one per
      * refused turn. */
     firstIncident(botId: string, from: ModelSelection, scope: TakeoverScope = "engine", resetsAt?: number): boolean {
