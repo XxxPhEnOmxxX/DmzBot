@@ -223,6 +223,14 @@ describe("a linked person who only tapped Start", () => {
     expect(await sent([message("/start"), message("Oi", { key: LATER })])).toBe("Oi");
   });
 
+  it("is still told when what came beside it has no words, such as a code past its time", async () => {
+    expect(await sent([message("/start"), message(undefined, { key: LATER })])).toBe(TAPPED);
+  });
+
+  it("never stands in for what another bot passed on", async () => {
+    expect(await sent([message("/start", { passed: { what: "message", by: "old", text: "Oi" } })])).toBe("Oi");
+  });
+
   it("leaves every other command and text as typed", async () => {
     for (const text of ["/stop", "/help", "/start agora", "start", "/Start"]) {
       sends = [];

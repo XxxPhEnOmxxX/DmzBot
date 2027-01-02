@@ -118,11 +118,10 @@ export function createMessengerPerson(deps: MessengerPersonDeps) {
       if (!news && files.every(({ not }) => not === "not-allowed") && !messages.some((message) => (message.passed?.text ?? message.text ?? message.choice ?? "").trim())) return;
       const images = imageRoom();
       // A linked person's bare "/start" is the button, not words of theirs: an engine would read it as a command of its own.
-      const tapped = !contact && deps.startButton(item.channel) ? messages.filter((message) => message.text === "/start" && !message.forwarded && !message.media?.length) : [];
-      const said = messages.filter((message) => !tapped.includes(message));
-      const text = said.length
-        ? said.map((message) => wordsOf(threadId, message, taken.get(message.key) ?? [], images, contact)).filter(Boolean).join("\n\n")
-        : serverLine(deps.language(threadId), "server.messengers.startTapped");
+      const tapped = !contact && deps.startButton(item.channel) ? messages.filter((message) => message.text === "/start" && !message.passed && !message.forwarded && !message.media?.length) : [];
+      // The Start is told only when nothing else in the turn has words: a code past its time comes with none.
+      const words = messages.filter((message) => !tapped.includes(message)).map((message) => wordsOf(threadId, message, taken.get(message.key) ?? [], images, contact)).filter(Boolean).join("\n\n");
+      const text = words || !tapped.length ? words : serverLine(deps.language(threadId), "server.messengers.startTapped");
       if (contact || passed?.summary !== undefined || passed?.read?.length || messages.some((message) => bringsOutside(message, taken.get(message.key) ?? []))) deps.readOutside(threadId);
       // Security invariant: what was read in another line stays marked as that, which keeps it out of skills and memory.
       if (passed?.read?.length) deps.inheritRead(threadId, passed.read);
