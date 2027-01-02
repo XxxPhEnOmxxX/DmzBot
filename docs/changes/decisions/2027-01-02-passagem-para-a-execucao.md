@@ -25,10 +25,10 @@ Fase 3, na ordem: [15](../registro/2027-01-02-15.md), [19](../registro/2027-01-0
 Vale para as fases 3 a 8.
 
 - As specs e os planos de todas as mudanças das fases.
-- Um gate completo no GitHub Actions ao fim de cada fase e, com ele verde, a troca do site de testes, **mantendo os dados**.
+- Um gate completo no GitHub Actions ao fim de cada fase e, com ele verde, a troca do site de testes, **mantendo os dados**. O repositório fica público só durante o gate; ver [Gate completo](#gate-completo).
 - Passar à fase seguinte sem esperar o teste dele; o que ele apontar entra na frente.
 - Executoras Sonnet 5.6 Medium em todas as fases, com revisão do agente principal.
-- Claude real em duas provas, na verba de US$ 50 por dia: aprendizagem (04 E4) e três bots ligando notas por 7 dias (07).
+- Claude real em três provas, na verba de US$ 50 por dia: aprendizagem (04 E4), três bots ligando notas por 7 dias (07) e leitura da aprovação em linguagem natural (21 E).
 - Demandas (`features.singleLine`) ligadas **só no site de testes**, no fim da fase 5. Para todos, só com novo sim.
 
 **Volta a ele:** dependência nova, exclusão de dados, segredo, gasto fora da verba, gravação em sistema externo e decisão de produto.
@@ -37,16 +37,46 @@ Vale para as fases 3 a 8.
 
 O workflow `CI` fica desligado e é ligado só para o disparo. O commit vai para uma branch `ponta/<nome>`.
 
+**O repositório fica público só enquanto o gate roda.** O usuário decidiu isso em 2027-01-02, para usar o GitHub Actions de repositório público, sabendo que o código, o histórico, os PRs, os logs e o e-mail do autor nos commits ficam expostos e que uma cópia feita nesse intervalo não volta atrás. Vale só para o gate completo do fim de cada fase e as repetições dele até ficar verde.
+
+Antes de abrir, confira que nada enviado desde o último gate traz segredo, telefone ou dado de pessoa. O histórico até `4208a6367d` já foi varrido, sem achar chave real nos formatos procurados.
+
+Grave o bloco num arquivo e rode com `bash` em segundo plano, numa sessão que não caia (`tmux`). Ele fecha o repositório ao terminar, também em falha ou interrupção:
+
 ```sh
-R=XxxPhEnOmxxX/DmzBot; N=fase3      # sempre --repo: o gh aponta para o upstream
+set -euo pipefail
+R=XxxPhEnOmxxX/DmzBot; N=fase3; ID=      # sempre --repo: o gh aponta para o upstream
+fechar() {
+  set +e
+  [ -n "$ID" ] && gh run cancel "$ID" --repo $R 2>/dev/null   # sem efeito se já terminou
+  gh workflow disable ci.yml --repo $R
+  gh api repos/$R/forks --jq '.[].full_name'                  # quem copiou pelo GitHub
+  for i in 1 2 3 4 5; do
+    gh repo edit $R --visibility private --accept-visibility-change-consequences
+    [ "$(gh repo view $R --json visibility -q .visibility)" = PRIVATE ] && echo "fechado" && return
+    sleep 10
+  done
+  echo "ATENÇÃO: o repositório continua PÚBLICO"
+}
 git push origin "$(git rev-parse HEAD):refs/heads/ponta/$N"
+trap fechar EXIT; trap 'exit 1' INT TERM HUP
+gh repo edit $R --visibility public --accept-visibility-change-consequences
+gh api -X PUT repos/$R/actions/permissions/fork-pr-contributor-approval -f approval_policy=all_external_contributors
 gh workflow enable ci.yml --repo $R
 gh workflow run ci.yml --repo $R --ref ponta/$N
-gh run list --repo $R --workflow ci.yml --branch ponta/$N   # espere o run ter trabalhos
+for i in $(seq 36); do                                        # até 6 minutos para ter trabalhos
+  sleep 10
+  ID=$(gh run list --repo $R --workflow ci.yml --branch ponta/$N --limit 1 --json databaseId -q '.[0].databaseId // empty')
+  [ -n "$ID" ] && [ "$(gh run view "$ID" --repo $R --json jobs -q '.jobs|length')" -gt 0 ] && break
+done
 gh workflow disable ci.yml --repo $R
+timeout 90m gh run watch "$ID" --repo $R --exit-status --interval 30
 ```
 
-Desligar antes de o run ter trabalhos o deixa parado em `queued`. Um run que fica 6 minutos sem trabalho nenhum não anda: dispare de novo. Ao terminar, apague a branch `ponta/<nome>`.
+- A aprovação das execuções de fora só pode ser exigida com o repositório já público; por isso ela vem logo depois de abrir e antes de ligar o `CI`.
+- **Confira a volta a privado** com `gh repo view XxxPhEnOmxxX/DmzBot --json visibility`, ao fim de cada gate e ao retomar uma sessão. O bloco não fecha se a máquina cair. Se algum fork aparecer na lista, conte ao usuário.
+- O gate de 2027-01-02 levou 27 minutos. Desligar o `CI` antes de o run ter trabalhos o deixa parado em `queued`; um run que fica 6 minutos sem trabalho nenhum não anda: dispare de novo, com outro `N`. Ao terminar, apague a branch `ponta/<nome>`.
+- O bloco ainda não rodou inteiro: acompanhe a primeira vez.
 
 Na VM, `pnpm typecheck` pede `NODE_OPTIONS=--max-old-space-size=6144`. Com várias executoras ao mesmo tempo, deixe o `typecheck` inteiro para o gate.
 
