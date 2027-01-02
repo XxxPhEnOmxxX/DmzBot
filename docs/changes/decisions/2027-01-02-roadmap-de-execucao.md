@@ -46,6 +46,9 @@ Mudou em relação ao anterior: a fase 4 virou duas (montar e pessoas) e a 6 vir
 
 ## Como executar
 
+Quem executa começa pela [passagem](2027-01-02-passagem-para-a-execucao.md): permissões, gate, site de testes e pendências.
+
 - Uma fase por vez. Fechada uma, a seguinte começa sem esperar o teste do usuário; o que ele apontar entra na frente. Dentro dela, em paralelo só o que não disputa arquivo; cada plano lista as disputas.
+- Um gate completo no GitHub Actions no fim de cada fase; com ele verde, o site de testes é atualizado, mantendo os dados. O usuário já permitiu os dois.
 - Executoras em Sonnet 5.6 Medium, com revisão do agente principal.
 - Volta ao usuário só o que for dependência nova, exclusão de dados, segredo, gasto real fora da verba, gravação em sistema externo ou decisão de produto.
