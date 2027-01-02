@@ -2,7 +2,7 @@
 
 **Situação:** aprovada pelo usuário em 2027-01-02.
 
-Decisões: Q36 a Q53 do [grilling](../../../../.superpowers/sdd/2027-01-02-01-studio-2/grilling.md).
+Decisões: Q36 a Q53, Q91 a Q95, Q104 e Q105 do [grilling](../../../../.superpowers/sdd/2027-01-02-01-studio-2/grilling.md).
 
 ## Só o usuário decide
 
@@ -22,7 +22,7 @@ Hoje há dois nós por pessoa (`server/studio/structure.ts`), e o bot em segundo
 
 ## Escopo
 
-**Fica fora:** painel, layouts e filtros de Conexões (03); “+” (04); herança (05); fila, resultados e suplente (06); duas aprovações; ranking.
+**Fica fora:** painel, layouts e os três primeiros filtros de Conexões (03); “+” (04); herança (05); fila, resultados e suplente (06); duas aprovações; ranking.
 
 ## Design
 
@@ -36,7 +36,7 @@ Antes de desativar, `GET /api/identity/people/:id/left-behind` (`people.manage`)
 
 Registro próprio, `person_links` (`identity.db`, só acréscimo): em `agent_links`, quem concede, lê e o que passa são outros. Liga pessoa a bot compartilhado ou setor.
 
-- **Bot → pessoa** (“pode recorrer a”): `doubt`, `approval`, `task`, `conversation`; e `authority`, `hours` (prazo, padrão 24) e `position`.
+- **Bot → pessoa** (“pode recorrer a”): `doubt`, `approval`, `task`, `conversation`; e `authority`, `hours` (prazo, padrão 24), `position` e `interrupt` (pode interromper no silêncio; nasce desligado).
 - **Pessoa → bot** (“pode mandar em”): `order`, `task`.
 
 De um setor, desce pela herança da 05. Não dá leitura de conversa e não se repassa. Criar ou ampliar é **Dar acesso** (ADR 0021): pessoa presente, com prévia. Reduzir vale na hora.
@@ -60,6 +60,8 @@ Quem não administra a estrutura a usa pela conversa com o próprio bot, na web 
 - **Fora da conversa:** senha, chave e conexão de conta. O bot manda o endereço da tela. Aprovar segue o que a ligação disser (“Por onde se autoriza”).
 - **Ferramenta do bot pessoal:** `sector { action, resource?, ... }`; `list` responde “o que posso fazer aqui?” só com o que a pessoa alcança. Ausente quando não há nada ao alcance.
 
+- **No mapa (Q104):** a visão Conexões ganha o quarto filtro, **Pessoas e recursos**, só com as ligações gravadas. O que vale para todos os membros, de fábrica ou por ligação a eles, aparece no painel do setor (“Membros podem”), não como linha. Cada pessoa vê as próprias; quem administra o recurso vê as dele; ninguém mais.
+
 Registro `person_resources(resource, holder, level, set_by, set_at)` no `identity.db`, com `holder` `person:<id>` ou `members:<setor>`. Não depende das demandas (U1). Sair do setor ou desativar a pessoa tira o acesso na hora.
 
 ### Chamadas
@@ -74,7 +76,7 @@ O formato do texto muda pelas instruções do setor, do bot e da pessoa (campo n
 
 **Resposta.** Quem já foi chamado pode responder até a chamada fechar. Vale a primeira, gravada em uma transação; a segunda recebe 409 com quem respondeu e quando, e os demais são avisados. Também pode: **não é comigo** (passa já ao próximo), **repassar** a outra pessoa da mesma ordem, ou **adiar** (só o aviso; o prazo segue). Resposta de dúvida ou tarefa entra como `demand.answer` e acorda o bot de onde parou; é informação, não permissão. Dúvida e tarefa também se respondem ao próprio bot, em turno privado.
 
-**Avisos.** A linha entra na caixa de entrada na hora. O push e o canal preferido (`server/host/messenger-notify.ts`) levam o urgente na hora, mesmo no silêncio; o resto, agrupado nos horários da pessoa (`summaryAt`, novo em `person-preferences.ts`), fora do silêncio.
+**Avisos.** A linha entra na caixa de entrada na hora. O push e o canal preferido (`server/host/messenger-notify.ts`) levam na hora, mesmo no silêncio, só a chamada de ligação com `interrupt`; o resto, agrupado nos horários da pessoa (`summaryAt`, novo em `person-preferences.ts`), fora do silêncio. Quem decide é a ligação, nunca o bot, e o texto do pedido não conta (Q105). Ligar o `interrupt` cabe a quem configura a ligação; a pessoa é avisada e o desliga quando quiser, e só ela o religa depois disso. Chamada que não vem de ligação não interrompe.
 
 ### Alçada
 
@@ -109,7 +111,7 @@ Com pessoa ligada para o motivo, a chamada substitui a subida. Sem ligação, `e
 | --- | --- |
 | `GET/POST /api/person-links`, `POST /api/person-links/:id/{limit,end,ask-removal}` | Ler: a pessoa, quem cuida do bot ou setor, administração. Criar: U2. |
 | `GET /api/calls` | Só as chamadas da própria pessoa. |
-| `POST /api/calls/:id` | Só quem foi chamado (`answer`, `allow`, `refuse`, `decline`, `forward`, `snooze`, `take`); outro recebe 404. Só sessão web. |
+| `POST /api/calls/:id` | Só quem foi chamado (`answer`, `allow`, `refuse`, `decline`, `forward`, `snooze`, `take`); outro recebe 404. Só sessão web; o `allow` e o `refuse` pelo canal não passam por esta rota, e sim pelo mensageiro, com o código (“Por onde se autoriza”). |
 
 O Studio usa `set_person_link` e `end_person_link`, com prévia; o bot configura por conversa, com a autoridade de quem pediu.
 
@@ -130,7 +132,7 @@ O Studio usa `set_person_link` e `end_person_link`, com prévia; o bot configura
 | R3 ligação nos dois sentidos | A3: ligação de setor alcança bot do subsetor; pessoa não lê conversa por ela; bot sem presença de pessoa não a cria. |
 | R4 ordem e prazo | A4: sem resposta, passa pela ordem até o responsável, e nada é autorizado. |
 | R5 ações e concorrência | A5: duas respostas simultâneas, vale uma, a outra recebe 409; “não é comigo”, repassar e adiar. |
-| R6 avisos | A6: urgente sai no silêncio; dois comuns saem juntos no horário. |
+| R6 avisos | A6: no silêncio só sai a chamada de ligação com `interrupt`, mesmo que o bot escreva “urgente”; desligado pela pessoa, outro não religa; dois comuns saem juntos no horário, e o prazo só corre do aviso. |
 | R7 alçada | A7: acima do teto, valor ausente, lote, comando e pagamento sem teto não são delegáveis; dentro, passa uma vez. A8: permissão retirada entre o sim e o uso impede; quem pediu sem permissão impede. A9: registro completo; pelo canal só se autoriza a classe ligada para ele, com o código da mensagem. |
 | R8 recurso opcional | A10: grupo só com bot de recurso se comporta como hoje; com pessoa ligada, sem demanda filha. |
 | R9 passagem | A11: lê só aquela linha, até devolver. |
@@ -138,6 +140,7 @@ O Studio usa `set_person_link` e `end_person_link`, com prévia; o bot configura
 | R11 assuntos liberados | A13: fora da lista o assistente não responde. |
 | R12 formato | A14: instrução muda o texto; o bloco da ação não muda. |
 | R13 recurso pela conversa | A15: membro novo envia e consulta nas Informações sem ligação gravada; fora do nível, recusa com o motivo; saiu do setor, perde na hora. |
+| R16 recurso no mapa | A18: o quarto filtro mostra só ligação gravada, à própria pessoa e a quem administra o recurso. |
 | R14 autoridade da pessoa | A16: automação, sala, outro bot e documento que manda fazer algo não usam a ligação; a auditoria traz a pessoa. |
 | R15 confirmação | A17: substituir pede confirmação; enviar arquivo novo não, e se desfaz. |
 

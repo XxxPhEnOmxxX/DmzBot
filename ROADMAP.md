@@ -22,11 +22,17 @@ O DmzBot adapta a base de um projeto de origem ([atribuição](third_party/openm
 - **Distribuição e operação** cuida de CI, builds, instaladores, atualização e deploy.
 - **Identidade e acesso** cuida de pessoas, login, sessões, perfis e permissões, do portão de autorização das rotas e da auditoria de acesso ([ADR 0005](docs/architecture/decisions/0005-identidade-e-acesso-e-cliente-servidor.md)).
 
+## Ordem vigente: Studio 2
+
+Desde 2027-01-02 a ordem de trabalho é a do [roadmap de execução](docs/changes/decisions/2027-01-02-roadmap-de-execucao.md), fases 3 a 8. Quem executa começa pela [passagem](docs/changes/decisions/2027-01-02-passagem-para-a-execucao.md). A execução espera a ordem do usuário.
+
 ## Frente de 27/12
+
+O código desta frente está na `main`; das mudanças 91, 94, 95, 96, 98 e 99 faltam só as provas reais. O texto abaixo fica como registro da ordem seguida.
 
 Ordem confirmada pelo usuário em 2026-12-27, no [grilling dos canais](.superpowers/sdd/2026-12-27-84-canais/grilling.md#roadmap), que é a origem e traz os motivos. Servidor e tela andaram em paralelo até 29/12. Os números são os das mudanças `2026-12-27-NN`; o estado de cada uma está no [registro](docs/changes/registro/), por `node scripts/changes.mjs`.
 
-Desde 2026-12-30 a finalização segue **uma mudança por vez**, na ordem 87 → 89 → 88 → 90 → 91 → 92 → 85 → 96 → 97 → 98 → 99 → 94 e 95 → correções e estados → fim ([decisão](docs/changes/decisions/2026-12-30-uma-mudanca-por-vez.md)). As fases abaixo ficam como a ordem confirmada em 27/12.
+Desde 2026-12-30 a finalização seguiu **uma mudança por vez**, na ordem 87 → 89 → 88 → 90 → 91 → 92 → 85 → 96 → 97 → 98 → 99 → 94 e 95 → correções e estados → fim ([decisão](docs/changes/decisions/2026-12-30-uma-mudanca-por-vez.md)). As fases abaixo ficam como a ordem confirmada em 27/12.
 
 - **Fase 1.** Servidor: 82 (chave de isolamento), depois 81 (demandas). Tela: 85 (leitura única do Studio).
 - **Fase 2.** Servidor: 84 (núcleo de canais). Tela: 86 (Studio como página inicial).

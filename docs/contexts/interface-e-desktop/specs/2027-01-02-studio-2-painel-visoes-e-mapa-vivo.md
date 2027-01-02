@@ -48,7 +48,7 @@ Saem o nó que abre no lugar e o `StudioPeek`.
 
 Atividade vira chave; Ligações vira Conexões; Demandas, Operação e Histórico não mudam.
 
-Conexões tem três filtros que se somam: entre bots, bots e pessoas, entre pessoas, pela espécie das duas pontas (bot pessoal conta como pessoa). As linhas são as de `view.links`, já recortadas por `linkViews` (`server/agent-links/view.ts`): quem participa e a administração, nunca o conteúdo.
+Conexões tem três filtros que se somam (o quarto, Pessoas e recursos, vem com a 14): entre bots, bots e pessoas, entre pessoas, pela espécie das duas pontas (bot pessoal conta como pessoa). As linhas são as de `view.links`, já recortadas por `linkViews` (`server/agent-links/view.ts`): quem participa e a administração, nunca o conteúdo.
 
 Chaves por tipo escondem setores, bots, pessoas ou cada um dos seis nós. O escondido continua na busca. Um setor escondido deixa os filhos no lugar dele.
 
@@ -75,7 +75,7 @@ Cada nó é uma **bola** ou um **quadrado de cantos arredondados** (raio de 28% 
 - A linha encosta na borda da forma, na altura do centro dela; as colunas se alinham pelo centro. “+”, contagem e marca de problema ficam na borda. O balão de atividade não cobre o nome de outro nó.
 - O formato nunca é o único sinal da espécie: o ícone e o rótulo acessível a dizem.
 
-Cada pessoa escolhe, no botão **Formato** do mapa, para todos os nós ou por grupo. Quem tem `org.manage` define o padrão da empresa, que vale, grupo a grupo, para quem não escolheu. “Usar o padrão da empresa” apaga a escolha própria. Trocar o formato não move nenhum nó.
+Cada pessoa escolhe, no botão **Formato** do mapa, para todos os nós ou por grupo. Quem tem `org.manage` define o padrão da empresa, que vale, grupo a grupo, para quem não escolheu. No mesmo menu, essa pessoa tem “Definir como padrão da empresa”; para todos, “Usar o padrão da empresa” apaga a escolha própria. Trocar o formato não move nenhum nó.
 
 ### Preferências de cada pessoa
 

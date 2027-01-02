@@ -34,7 +34,6 @@ Mudou em relação ao anterior: a fase 4 virou duas (montar e pessoas) e a 6 vir
 
 | Item | Trava | Quem resolve |
 | --- | --- | --- |
-| Aprovação da [especificação](../../contexts/identidade-e-acesso/specs/2027-01-02-email-das-pessoas.md) e do plano da 2027-01-01-02 | a entrada dela na fase 4 | usuário |
 | Ligar as demandas no site de testes | experimentar a 14 B a D | já aprovado, no fim da fase 5 |
 | Ligar as demandas em todos | uso real da 14 B a D e dos resultados da 06 | usuário, depois de experimentar |
 | Prova do Telegram e do WhatsApp e conferência do disco | os dois no catálogo da 04 | QA e usuário; sem isso a 04 segue sem eles |
@@ -47,6 +46,9 @@ Mudou em relação ao anterior: a fase 4 virou duas (montar e pessoas) e a 6 vir
 
 ## Como executar
 
+Quem executa começa pela [passagem](2027-01-02-passagem-para-a-execucao.md): permissões, gate, site de testes e pendências.
+
 - Uma fase por vez. Fechada uma, a seguinte começa sem esperar o teste do usuário; o que ele apontar entra na frente. Dentro dela, em paralelo só o que não disputa arquivo; cada plano lista as disputas.
+- Um gate completo no GitHub Actions no fim de cada fase; com ele verde, o site de testes é atualizado, mantendo os dados. O usuário já permitiu os dois.
 - Executoras em Sonnet 5.6 Medium, com revisão do agente principal.
 - Volta ao usuário só o que for dependência nova, exclusão de dados, segredo, gasto real fora da verba, gravação em sistema externo ou decisão de produto.

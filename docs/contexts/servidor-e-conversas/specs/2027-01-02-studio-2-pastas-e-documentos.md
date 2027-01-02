@@ -70,7 +70,7 @@ As linhas são `base` em `route-permissions.ts`, e o handler decide. Token de sc
 
 ### Erros e concorrência
 
-Mesmo nome no envio substitui o arquivo, como na Team files, e a atividade registra quem. Teto cheio: 413. Índice atrasado: a busca devolve o que há e diz quantos arquivos esperam. Setor sem ninguém: bots continuam lendo.
+Mesmo nome no envio só substitui o arquivo de quem o enviou, ou por quem tem o nível “cuidar”, e pede confirmação; para os demais, 409 com a opção de guardar com outro nome. A versão substituída vai para `archived/`, com desfazer, e a atividade registra quem. Teto cheio: 413. Índice atrasado: a busca devolve o que há e diz quantos arquivos esperam. Setor sem ninguém: bots continuam lendo.
 
 ## Segurança e operação
 
@@ -85,7 +85,7 @@ Arquivo é servido como anexo, salvo texto e imagem comum, e nunca como HTML. Lo
 | R1 pasta por setor | A1: responsável envia; bot do setor lê em `/sector-files` e não grava. |
 | R2 isolamento | A2: pessoa ou bot de outro setor recebe 404 e não vê a pasta na caixa; atalho e `..` recusados. |
 | R3 mudar de setor | A3: movido o bot, o turno seguinte não vê a pasta antiga na caixa nem na busca. |
-| R4 arquivar | A4: arquivado some da pasta e da busca e volta ao restaurar. |
+| R4 arquivar | A4: arquivado some da pasta e da busca e volta ao restaurar; o substituído também volta, e membro não substitui arquivo de outro. |
 | R5 busca e citação | A5: termo de um PDF e de um DOCX volta com arquivo e página, também sem acento. |
 | R6 limites | A6: arquivo grande, corrompido ou sem texto recebe estado claro, e o servidor segue. |
 | R8 envio pela conversa | A8: a pessoa anexa e pede; o arquivo entra com o nome dela como autora; documento lido que mande gravar não grava. |
