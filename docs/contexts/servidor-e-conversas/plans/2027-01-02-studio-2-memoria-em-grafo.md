@@ -2,7 +2,7 @@
 
 **Situação:** aprovada pelo usuário em 2027-01-02.
 
-[Spec](../specs/2027-01-02-studio-2-memoria-em-grafo.md). Fase 6, depois da 03, 04 e 05. Sem dependência nova, sem migração. TDD em cada tarefa; só testes focados, `pnpm typecheck`, `pnpm lint`, `pnpm i18n:check` e guardas de `src/`.
+[Spec](../specs/2027-01-02-studio-2-memoria-em-grafo.md). Fase 7, depois da 03, 04 e 05. Sem dependência nova, sem migração. TDD em cada tarefa; só testes focados, `pnpm typecheck`, `pnpm lint`, `pnpm i18n:check` e guardas de `src/`.
 
 ## Tarefas
 

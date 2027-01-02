@@ -50,3 +50,4 @@ Não propor de novo sem pedido do usuário.
 - Teste de capacidade, fim do teto de 100 bots e uso de várias máquinas (Q77, Q78).
 - Como nó ou linha: sala, computador como nó próprio, conta de IA e suplente.
 - Limite de gasto; ranking de tempo de resposta por pessoa.
+- As sugestões da análise para empresas de 2027-01-02 (“Não gostei dessas recomendações”): segundo canal obrigatório para quem só usa o canal, expediente e feriados, passagem em bloco na saída, cadastro por planilha, medição de qualidade, filtro de dados pessoais, “Ver como”, pacotes por área, boas-vindas do bot pessoal e cópia de segurança na tela.

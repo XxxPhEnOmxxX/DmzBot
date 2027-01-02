@@ -28,7 +28,7 @@ Vale para as fases 3 a 8.
 - Um gate completo no GitHub Actions ao fim de cada fase e, com ele verde, a troca do site de testes, **mantendo os dados**.
 - Passar à fase seguinte sem esperar o teste dele; o que ele apontar entra na frente.
 - Executoras Sonnet 5.6 Medium em todas as fases, com revisão do agente principal.
-- Claude real em duas provas, na verba de US$ 50 por dia: aprendizagem (04 E4) e três bots ligando notas por 7 dias (07).
+- Claude real em três provas, na verba de US$ 50 por dia: aprendizagem (04 E4), três bots ligando notas por 7 dias (07) e leitura da aprovação em linguagem natural (21 E).
 - Demandas (`features.singleLine`) ligadas **só no site de testes**, no fim da fase 5. Para todos, só com novo sim.
 
 **Volta a ele:** dependência nova, exclusão de dados, segredo, gasto fora da verba, gravação em sistema externo e decisão de produto.
