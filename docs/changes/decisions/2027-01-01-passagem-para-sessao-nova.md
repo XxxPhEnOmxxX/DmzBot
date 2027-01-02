@@ -8,7 +8,7 @@ Para o agente que continua o trabalho em outra máquina. Traz o que só estava n
 - O que está aberto sai de `node scripts/changes.mjs`. As mudanças 91, 94, 95, 96, 98 e 99 têm o código pronto e esperam só a prova real. As três novas são a [01](../registro/2027-01-01-01.md), a [02](../registro/2027-01-01-02.md) e a [03](../registro/2027-01-01-03.md).
 - 2026-12-27-71, 2026-12-29-10 e 2026-12-29-11 foram descartadas pelo usuário. Não propor de novo.
 - **Não apagar a branch `integracao/2026-12-30`.** O PR foi condensado, e os ledgers citam commits que só existem nela.
-- A branch `dev/2026-12-14-27-f13-entrada-pessoal` tem uma parte preparada da 2026-12-14-27 (tirar o login próprio de cada pessoa no Claude). Só se junta depois de provado o `setup-token` com a conta real.
+- A branch `dev/2026-12-14-27-f13-entrada-pessoal` tem uma parte preparada da 2026-12-14-27 (tirar o login próprio de cada pessoa no Claude). Substituída pela [2027-01-02-19](../registro/2027-01-02-19.md), que não espera prova nenhuma.
 - O repositório é **privado** desde 2027-01-01, a pedido do usuário. O comando de instalação do `deploy/install.sh` que baixa arquivos de `raw.githubusercontent.com` deixa de funcionar sem autenticação. Não há instalação em produção.
 
 ## Regras do usuário que orientam decisões

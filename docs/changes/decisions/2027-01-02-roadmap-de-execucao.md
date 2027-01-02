@@ -12,7 +12,7 @@ Cada fase termina com gate completo verde, site de testes atualizado com os dado
 
 | Fase | Entregas, na ordem | O usuário experimenta |
 | --- | --- | --- |
-| 3. Base | 2027-01-02-15 (aviso de voz); 02; 03 | navegar no Studio novo, com visões, layouts e mapa vivo |
+| 3. Base | 2027-01-02-15 (aviso de voz); 2027-01-02-19 (sobra do login por pessoa); 02; 03 | navegar no Studio novo, com visões, layouts e mapa vivo |
 | 4. Montar | 05 E1 com 04 E1; 2027-01-01-02 (e-mail); 05 E2 com 04 E2; 04 E3; 14 A | montar um setor inteiro pelo “+”, com herança e Biblioteca |
 | 5. Pessoas | 14 E (recursos pelo bot pessoal) com 14 B; 14 C; 14 D; 04 E4 (aprendizagem) | usar o setor só conversando; bot que pergunta, pede aprovação e recebe tarefa |
 | 6. Operar | 06 | achar o que parou e quem responde |

@@ -13,8 +13,9 @@ Para quem executa o [roadmap](2027-01-02-roadmap-de-execucao.md) sem ter visto a
 
 ## Por onde começar
 
-Fase 3, na ordem: [15](../registro/2027-01-02-15.md), [02](../registro/2027-01-02-02.md), [03](../registro/2027-01-02-03.md).
+Fase 3, na ordem: [15](../registro/2027-01-02-15.md), [19](../registro/2027-01-02-19.md), [02](../registro/2027-01-02-02.md), [03](../registro/2027-01-02-03.md).
 
+- **Motor de IA e conta de motor são da instalação**, por decisão do usuário: nenhuma tela ou rota nova dá a uma pessoa login ou configuração própria de motor.
 - A 15 é correção e não tem plano: a causa está lida no código, não provada. Comece pelo teste que falha.
 - Nenhum código das fases 3 a 8 foi escrito. A branch `dev/2027-01-02-02-uma-interface-so`, na VM, está vazia e atrás da `main`; pode ser usada ou refeita.
 - Feature e remoção abrem o ledger antes do código ([retomada](../../../.harness/retomada.md)).
