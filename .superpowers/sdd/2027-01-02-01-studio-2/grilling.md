@@ -4,7 +4,7 @@ Pedido do usuário (2027-01-01):
 
 > “basicamente eu preciso aprimorar a experiência de uso do DmzBot Studio de forma que possa permitir construir uma estrutura de bots mais intuitiva e mais dinamica facilitando a vizualização da estrutura de hierarquia da estrutura. […] Tudas minhas sugestões são somente propostas que devemos de forma imparcial analisalas e consolidar as decisões.”
 
-Mudanças relacionadas: [2027-01-02-01](../../../docs/changes/registro/2027-01-02-01.md) a [2027-01-02-13](../../../docs/changes/registro/2027-01-02-13.md). Revê decisões do [grilling de 27/12](../2026-12-27-85-studio/grilling.md): a Q3 (barra em ícones, lista de bots), a Q8 (detalhe pelo zoom), a Q9 e a D10 (nó que abre no lugar), a D2 (dois modos) e a D8 (visões). Continuam valendo o arranjo único da organização, a prévia de ganhos e perdas, a visibilidade por pessoa e as regras de ligação entre bots pessoais.
+Mudanças relacionadas: [2027-01-02-01](../../../docs/changes/registro/2027-01-02-01.md) a [2027-01-02-14](../../../docs/changes/registro/2027-01-02-14.md). Revê decisões do [grilling de 27/12](../2026-12-27-85-studio/grilling.md): a Q3 (barra em ícones, lista de bots), a Q8 (detalhe pelo zoom), a Q9 e a D10 (nó que abre no lugar), a D2 (dois modos) e a D8 (visões). Continuam valendo o arranjo único da organização, a prévia de ganhos e perdas, a visibilidade por pessoa e as regras de ligação entre bots pessoais.
 
 O usuário aceitou as recomendações, com as escolhas próprias marcadas abaixo.
 
@@ -81,6 +81,35 @@ As falhas do QA (2027-01-01-16 e 18 a 23) entram antes da 02. Depois, cada um co
 - Telegram e WhatsApp no catálogo dependem da prova real e da conferência do disco (U3 da [2026-12-27-94](../../../docs/changes/registro/2026-12-27-94.md)).
 - Os exemplos do que mais atrapalha hoje (Q5) não vieram.
 
+## Nó Humano
+
+Aberto depois da confirmação do resto, a pedido do usuário: “Vamos analisar também via grilling a implementação de um nó chamado humano om oque podemos explorar com esse tipo de nó”.
+
+Fatos, lidos no código e nas ADRs, sem execução:
+
+- Toda pessoa ativa ganha o bot pessoal na primeira requisição autenticada (`server/host/own-dmzbot.ts`). O mapa desenha hoje dois nós: a pessoa e o bot sob ela.
+- O trabalho travado sobe um nível, ao bot de recurso do setor, que pergunta a uma pessoa (`server/demands/escalate.ts`).
+- Só autoriza quem pediu ou quem responde pela automação; o sim vale para uma ação, uma vez ([ADR 0036](../../../docs/architecture/decisions/0036-demanda-retomada-pelo-servidor.md)).
+- A ligação tem um sentido e três capacidades: perguntar, pedir trabalho e avisar. Mão dupla são duas ligações criadas juntas ([ADR 0023](../../../docs/architecture/decisions/0023-ligacoes-entre-agentes.md), `shared/agent-link.ts`). Entre dois bots pessoais só há avisar e perguntar ([ADR 0038](../../../docs/architecture/decisions/0038-ligacao-da-administracao-e-entre-bots-pessoais.md)).
+- Por busca de texto, não há plantão, suplente nem fila entre pessoas.
+
+| Q | Decisão |
+| --- | --- |
+| Q36, Q43 | **Escolha do usuário:** “Uma pessoa na verdade sempre seria o bot pessoal […] isso vale para qualquer usuário”. Pessoa e bot pessoal são um nó só. Quem não tem conta não vira nó: segue como contato de um canal. |
+| Q37 | A linha diz “pode recorrer a” e, no outro sentido, “pode mandar em”. Não dá acesso às conversas do bot. Ligada a um setor, desce como as ferramentas. |
+| Q38, Q44 | **Escolha do usuário:** “esse nó de humano na verdade seria a conexão a um bot pessoal para a partir dele poder interagir com a pessoa isso iria permitir aprovações, interação bi direcional como dúvidas dos bot que são tiradas com os humanos ou ordem e tarefas que os humanos delegam ao bot conectado isso deve ser configurável”. Cada ligação configura, por sentido, o que vale: do bot para a pessoa, tirar dúvida, pedir aprovação, entregar tarefa e passar a conversa; da pessoa para o bot, dar ordem e delegar tarefa. Alçada, prazo e ordem de chamada também ficam nela. |
+| Q39 | A pessoa pode autorizar o que outra pediu, dentro da alçada e do que ela já pode fazer, com registro. Emenda a ADR 0036. |
+| Q40 | O bot pessoal chama pela caixa de entrada e pelo canal preferido. Pagamento, exclusão e acesso só se autorizam na web. |
+| Q41 | Vencido o prazo, chama a próxima pessoa e, por fim, quem responde pelo setor. Silêncio nunca autoriza. |
+| Q42 | A tarefa leva o que fazer, motivo, prazo e campos simples de resposta; o bot continua de onde parou. |
+| Q45 | O bot pessoal não responde pela pessoa, salvo nos assuntos que ela liberar. Autorizar é sempre dela. |
+| Q46 | O bot de recurso passa a ser opcional. |
+| Q47 | Os outros veem nome, papel e disponibilidade. O resto do bot pessoal segue privado, também para administradores. Convidado aparece como “aguardando primeiro acesso”. Antes de desativar alguém, mostra o que fica sem responsável. |
+
+**Citação** (2027-01-02): ao conjunto Q37 a Q42 e Q44 a Q47, a escolha da Q44 acima e “Restante as recomendações”.
+
 ## Confirmação
 
 2027-01-02. À lista com o resumo final, os cinco itens, os temas futuros e as Q34 e Q35, o usuário respondeu: “Todas recomendações”. A confirmação é do entendimento: cada etapa de código tem especificação e plano próprios, com a aprovação dele.
+
+Depois disso o usuário reabriu o grilling para o nó Humano e mandou não executar as correções: “deixe para fazer tudo de uma só vez em um roadmap programado após finalizar o grilling e consolidar as decisões”. O [roadmap](../../../docs/changes/decisions/2027-01-02-roadmap-studio-2.md) substitui a ordem acima e espera a aprovação dele.
