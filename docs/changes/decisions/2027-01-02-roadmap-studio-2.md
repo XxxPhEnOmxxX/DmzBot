@@ -1,10 +1,12 @@
 # 2027-01-02 — Roadmap do Studio 2 e das correções
 
-**Situação: proposto, à espera da aprovação do usuário.** Nada começa antes dela.
+**Situação: aprovado pelo usuário em 2027-01-02.**
 
 ## Citação
 
 > “Não execute agora as correções deixe para fazer tudo de uma só vez em um roadmap programado após finalizar o grilling e consolidar as decisões”
+
+> “Todas recomendações” (2027-01-02, à ordem abaixo e às permissões de [Como executar](#como-executar))
 
 Decisões do produto: [grilling do Studio 2](../../../.superpowers/sdd/2027-01-02-01-studio-2/grilling.md).
 
@@ -35,7 +37,8 @@ Em paralelo, quando ele puder: Telegram, WhatsApp por QR Code, WhatsApp oficial,
 ## Como executar
 
 - Uma fase por vez; dentro dela, em paralelo, o que não disputa arquivo.
-- Um gate completo no fim de cada fase, com a permissão do usuário.
+- Um gate completo no GitHub Actions no fim de cada fase. Com ele verde, o site de testes é atualizado, mantendo os dados. O usuário já permitiu os dois.
+- Executoras em Sonnet 5.6 Medium em todas as fases, com a revisão do agente principal.
 - As especificações da fase 2 são aprovadas juntas; depois, só volta ao usuário o que for dependência nova, exclusão de dados, segredo, gasto real ou decisão de produto.
 
 ## Estado das correções ao parar

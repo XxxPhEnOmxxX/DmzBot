@@ -106,10 +106,19 @@ Fatos, lidos no código e nas ADRs, sem execução:
 | Q46 | O bot de recurso passa a ser opcional. |
 | Q47 | Os outros veem nome, papel e disponibilidade. O resto do bot pessoal segue privado, também para administradores. Convidado aparece como “aguardando primeiro acesso”. Antes de desativar alguém, mostra o que fica sem responsável. |
 
-**Citação** (2027-01-02): ao conjunto Q37 a Q42 e Q44 a Q47, a escolha da Q44 acima e “Restante as recomendações”.
+| Q48 | **Escolha do usuário:** “essas conexões devem ser possiveis visualizar por meio dos filtros de vizualização do studio”. A visão Conexões tem três filtros que se combinam: entre bots, entre bots e pessoas, e entre pessoas. Vê cada ligação quem já a vê hoje (`server/agent-links/view.ts`): quem participa e a administração; nunca o conteúdo. |
+| Q49 | O pedido chega com o que houve, o que o bot tentou, o que recomenda e o efeito de cada resposta; a aprovação mostra a ação exata. |
+| Q50 | A pessoa pode dizer “não é comigo”, repassar a outra da mesma ligação ou adiar; o prazo continua. |
+| Q51 | Ordens contrárias: o bot para aquela tarefa e pergunta a quem responde pelo setor. |
+| Q52 | Depois de respostas iguais, o bot propõe uma regra, que vale com o sim de quem cuida dele. Aprovação nunca vira regra sozinha. |
+| Q53 | Urgente chega na hora; o resto, agrupado nos horários da pessoa. Aproveita o horário de silêncio e o canal preferido, que já existem. |
+
+Depois: duas aprovações para valores altos. Recusado: ranking de tempo de resposta por pessoa.
+
+**Citação** (2027-01-02): às Q48 a Q53, “Todas recomendações”. Ao conjunto Q37 a Q42 e Q44 a Q47, a escolha da Q44 acima e “Restante as recomendações”.
 
 ## Confirmação
 
 2027-01-02. À lista com o resumo final, os cinco itens, os temas futuros e as Q34 e Q35, o usuário respondeu: “Todas recomendações”. A confirmação é do entendimento: cada etapa de código tem especificação e plano próprios, com a aprovação dele.
 
-Depois disso o usuário reabriu o grilling para o nó Humano e mandou não executar as correções: “deixe para fazer tudo de uma só vez em um roadmap programado após finalizar o grilling e consolidar as decisões”. O [roadmap](../../../docs/changes/decisions/2027-01-02-roadmap-studio-2.md) substitui a ordem acima e espera a aprovação dele.
+Depois disso o usuário reabriu o grilling para o nó Humano e mandou não executar as correções: “deixe para fazer tudo de uma só vez em um roadmap programado após finalizar o grilling e consolidar as decisões”. O [roadmap](../../../docs/changes/decisions/2027-01-02-roadmap-studio-2.md) substitui a ordem acima. Foi aprovado em 2027-01-02: “Todas recomendações”.
