@@ -12607,7 +12607,7 @@ const gracefulShutdown = createGracefulShutdown({
       webhookIngress?.server.close(); webhookIngress?.socketServer?.close(); eventChannels.close();
       tunnelListener?.close();
     },
-    async () => { await registry.disposeAll(); }, () => messengerHost.stop(),
+    async () => { await registry.stopAll(); }, () => messengerHost.stop(),
     async () => { await dataEngine.closeAll().catch((error) => console.warn("data: close failed", error)); },
     async () => {
       const temporaries = [...temporaryBrowserSessions.keys()].map((botId) => forgetTemporaryBrowser(botId));
