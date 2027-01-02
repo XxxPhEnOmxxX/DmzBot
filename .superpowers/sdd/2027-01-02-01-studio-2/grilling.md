@@ -149,6 +149,21 @@ Pergunta do usuário (2027-01-02): “Gerência de skills e MCPs e componentes q
 
 **Citação** (2027-01-02): às Q62 a Q65, “Todas recomendações”. Entra na 04 e no protótipo (01).
 
+## Aprendizagem
+
+Pergunta do usuário (2027-01-02): “Como a aprendizagem do bot vai interagir com o studio […] a memoria na vizualização vai ser atualizada automáticamente, más e as skills ?”.
+
+Fatos, lidos no código: gravar memória (`server/memory-store.ts`) ou skill (`server/skills.ts`) já avisa o Studio. O bot cria e melhora skills próprias ao revisar conversas (`server/skill-review.ts`), e o que vem de automação ou de conteúdo de fora só vira proposta (`server/routine-review-gate.ts`). O curador para a skill aprendida em 14 dias de trabalho sem uso e a arquiva em 30 ([2026-12-27-92](../../../docs/changes/registro/2026-12-27-92.md)). Os dois nascem desligados.
+
+| Q | Decisão |
+| --- | --- |
+| Q67 | A skill aprendida nasce ligada ao nó Skills, com a marca Aprendida, e acende quando melhora. O painel mostra texto, mudança, trabalho de origem, usos e a volta à versão anterior. Parada fica apagada; arquivada só aparece na lista. |
+| Q68 | O bot muda sozinho só o que ele aprendeu, com histórico e desfazer. Propõe, para uma pessoa aprovar, na skill do setor, da empresa ou obrigatória, e no que veio de automação ou de fora. Se os testes do bot falham depois da mudança, a versão anterior volta. |
+| Q69 | “Passar para o setor”, com revisão e sim do responsável e sem dados de clientes ou de pessoas. O Studio sugere quando bots do setor aprendem coisas parecidas. Filtro Aprendidas na Biblioteca. |
+| Q70 | Liga-se no nó Skills do bot ou do setor, com a herança das ferramentas: desligada, só propor ou automática. Padrão: só propor, com a limpeza ligada, depois da prova com o Claude real. O painel mostra os tokens gastos. |
+
+**Citação** (2027-01-02): às Q67 a Q70, “Todas recomendações”. Marca, histórico e controles entram na 04; a sugestão de passar ao setor, na 07.
+
 ## Confirmação
 
 2027-01-02. À lista com o resumo final, os cinco itens, os temas futuros e as Q34 e Q35, o usuário respondeu: “Todas recomendações”. A confirmação é do entendimento: cada etapa de código tem especificação e plano próprios, com a aprovação dele.
