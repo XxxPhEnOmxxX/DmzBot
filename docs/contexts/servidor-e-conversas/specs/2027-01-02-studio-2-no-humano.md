@@ -57,7 +57,7 @@ Quem não administra a estrutura a usa pela conversa com o próprio bot, na web 
 - **Padrão:** membro de um setor já consulta e contribui nas Informações dele, sem ligação gravada. O resto é ligado por quem já pode administrar aquele recurso, a uma pessoa ou aos membros do setor; ninguém dá mais do que tem. Ampliar é “Dar acesso”, com prévia; reduzir vale na hora.
 - **Autoridade da pessoa, não do bot.** O servidor confere a ligação a cada chamada, só no turno que a própria pessoa começou, em conversa direta com o bot pessoal dela. Automação, outro bot e sala não usam a ligação. Depois de ler conteúdo de fora, o turno só consulta: para mudar algo, a pessoa pede de novo ou confirma. O registro fica no nome dela. Os demais bots do setor não ganham nada.
 - **Confirmação** quando afeta outras pessoas: substituir, arquivar o que é de outro, mudar automação, canal, skill, memória aceita ou ferramenta do setor. Consultar, enviar arquivo novo e propor vão direto, com desfazer.
-- **Fora da conversa:** senha, chave e conexão de conta. O bot manda o endereço da tela. Aprovar segue o que a ligação disser (“Por onde se autoriza”).
+- **Fora da conversa:** senha, chave e conexão de conta. O bot manda o endereço da tela ou, pelo canal, o link seguro da 2027-01-02-21. Aprovar segue o que a ligação disser (“Por onde se autoriza”).
 - **Ferramenta do bot pessoal:** `sector { action, resource?, ... }`; `list` responde “o que posso fazer aqui?” só com o que a pessoa alcança. Ausente quando não há nada ao alcance.
 
 - **No mapa (Q104):** a visão Conexões ganha o quarto filtro, **Pessoas e recursos**, só com as ligações gravadas. O que vale para todos os membros, de fábrica ou por ligação a eles, aparece no painel do setor (“Membros podem”), não como linha. Cada pessoa vê as próprias; quem administra o recurso vê as dele; ninguém mais.
@@ -92,7 +92,7 @@ Cada entrada de `authority` tem a classe (`write`, `send-pay`, `delete`, `grant-
 
 **Registro.** Auditoria `agents.approval-delegated` (quem pediu, quem autorizou, ligação, ferramenta, classe, valor, resposta) e o evento `authorized` na demanda.
 
-**Por onde se autoriza.** Cada ligação diz, por classe de ação (`write`, `send-pay`, `delete`, `grant-access`), se a pessoa autoriza só na web ou também pelo canal (`approveVia`). Tudo nasce só na web: o canal leva o aviso e o endereço. Ligado o canal, ela responde pela conta de canal vinculada a ela, em conversa direta, com um código curto que vem na mensagem junto da ação exata; um “sim” solto não autoriza. Valem a mesma conferência no sim e no uso, a alçada e o teto. Ligar o canal é ampliar: pede a prévia, que avisa que quem estiver com o aparelho desbloqueado poderá autorizar. Senha, chave e conexão de conta não são aprovação e nunca passam pelo canal.
+**Por onde se autoriza.** Cada ligação diz, por classe de ação (`write`, `send-pay`, `delete`, `grant-access`), se a pessoa autoriza só na web ou também pelo canal (`approveVia`). Tudo nasce só na web: o canal leva o aviso e o endereço. Ligado o canal, ela responde pela conta de canal vinculada a ela, em conversa direta. Nos dois lugares a resposta é em linguagem natural, pela regra da [2027-01-02-21](../../identidade-e-acesso/specs/2027-01-02-bot-pessoal-e-uso-pelo-canal.md) (“Aprovar conversando”), sem código e sem link. Valem a mesma conferência no sim e no uso, a alçada e o teto. Ligar o canal é ampliar: pede a prévia, que avisa que quem estiver com o aparelho desbloqueado poderá autorizar. Senha, chave e conexão de conta não são aprovação e nunca passam pelo canal.
 
 ### Conversa, ordens, regra e bot pessoal
 
@@ -111,7 +111,7 @@ Com pessoa ligada para o motivo, a chamada substitui a subida. Sem ligação, `e
 | --- | --- |
 | `GET/POST /api/person-links`, `POST /api/person-links/:id/{limit,end,ask-removal}` | Ler: a pessoa, quem cuida do bot ou setor, administração. Criar: U2. |
 | `GET /api/calls` | Só as chamadas da própria pessoa. |
-| `POST /api/calls/:id` | Só quem foi chamado (`answer`, `allow`, `refuse`, `decline`, `forward`, `snooze`, `take`); outro recebe 404. Só sessão web; o `allow` e o `refuse` pelo canal não passam por esta rota, e sim pelo mensageiro, com o código (“Por onde se autoriza”). |
+| `POST /api/calls/:id` | Só quem foi chamado (`answer`, `allow`, `refuse`, `decline`, `forward`, `snooze`, `take`); outro recebe 404. Só sessão web; o `allow` e o `refuse` pelo canal não passam por esta rota, e sim pela conversa (“Por onde se autoriza”). |
 
 O Studio usa `set_person_link` e `end_person_link`, com prévia; o bot configura por conversa, com a autoridade de quem pediu.
 
@@ -133,7 +133,7 @@ O Studio usa `set_person_link` e `end_person_link`, com prévia; o bot configura
 | R4 ordem e prazo | A4: sem resposta, passa pela ordem até o responsável, e nada é autorizado. |
 | R5 ações e concorrência | A5: duas respostas simultâneas, vale uma, a outra recebe 409; “não é comigo”, repassar e adiar. |
 | R6 avisos | A6: no silêncio só sai a chamada de ligação com `interrupt`, mesmo que o bot escreva “urgente”; desligado pela pessoa, outro não religa; dois comuns saem juntos no horário, e o prazo só corre do aviso. |
-| R7 alçada | A7: acima do teto, valor ausente, lote, comando e pagamento sem teto não são delegáveis; dentro, passa uma vez. A8: permissão retirada entre o sim e o uso impede; quem pediu sem permissão impede. A9: registro completo; pelo canal só se autoriza a classe ligada para ele, com o código da mensagem. |
+| R7 alçada | A7: acima do teto, valor ausente, lote, comando e pagamento sem teto não são delegáveis; dentro, passa uma vez. A8: permissão retirada entre o sim e o uso impede; quem pediu sem permissão impede. A9: registro completo; pelo canal só se autoriza a classe ligada para ele; dúvida ou condição não autoriza. |
 | R8 recurso opcional | A10: grupo só com bot de recurso se comporta como hoje; com pessoa ligada, sem demanda filha. |
 | R9 passagem | A11: lê só aquela linha, até devolver. |
 | R10 ordens e regra | A12: conflito para e chama; três iguais propõem; aprovações nunca. |

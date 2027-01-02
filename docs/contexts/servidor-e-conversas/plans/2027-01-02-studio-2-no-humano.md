@@ -40,7 +40,7 @@
     - `mandates.answer(id, allow, person, via?: { link: string })`; o uso reconfere.
 
     Testes: `authority-cover.test.ts` “what cannot be checked is not covered”; `authority.test.ts` “a delegated yes runs once and never beyond either person”.
-12. **Registro e web** (A9). `audit-events.ts`, `routes/calls.ts`, `host/messenger-asks.ts` (cartão de chamada só para classe com o canal ligado em `approveVia`, com código de uso único), `PersonLinkPanel.tsx`, `CallCard.tsx`. Teste: e2e `server/demands-delegated-yes.e2e.test.ts` “recorded; from a messenger only for a class the link opens, with its code; a bare yes does nothing”.
+12. **Registro e web** (A9). `audit-events.ts`, `routes/calls.ts`, `host/messenger-asks.ts` (cartão de chamada só para classe com o canal ligado em `approveVia`; a leitura da resposta é da entrega D da 2027-01-02-21, feita junto), `PersonLinkPanel.tsx`, `CallCard.tsx`. Teste: e2e `server/demands-delegated-yes.e2e.test.ts` “recorded; from a messenger only for a class the link opens; a doubt or a condition does nothing”.
 
 ## Entrega D — conversa, ordens, regra, assuntos (depois de B)
 

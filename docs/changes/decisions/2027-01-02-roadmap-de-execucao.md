@@ -12,9 +12,9 @@ Cada fase termina com gate completo verde, site de testes atualizado com os dado
 
 | Fase | Entregas, na ordem | O usuário experimenta |
 | --- | --- | --- |
-| 3. Base | 2027-01-02-15 (aviso de voz); 02; 03 | navegar no Studio novo, com visões, layouts e mapa vivo |
+| 3. Base | 2027-01-02-15 (aviso de voz); 2027-01-02-19 (sobra do login por pessoa); 2027-01-02-20 (papéis na empresa); 02; 03 | navegar no Studio novo, com visões, layouts e mapa vivo |
 | 4. Montar | 05 E1 com 04 E1; 2027-01-01-02 (e-mail); 05 E2 com 04 E2; 04 E3; 14 A | montar um setor inteiro pelo “+”, com herança e Biblioteca |
-| 5. Pessoas | 14 E (recursos pelo bot pessoal) com 14 B; 14 C; 14 D; 04 E4 (aprendizagem) | usar o setor só conversando; bot que pergunta, pede aprovação e recebe tarefa |
+| 5. Pessoas | 14 E (recursos pelo bot pessoal) com 14 B e 2027-01-02-21 B (só canal); 21 A (bot pessoal e responsável) e 21 C (links seguros); 14 C com 21 D (aprovar conversando); 14 D; 04 E4 (aprendizagem); 21 E (prova) | usar o setor só conversando; bot que pergunta, pede aprovação e recebe tarefa |
 | 6. Operar | 06 | achar o que parou e quem responde |
 | 7. Conhecimento | 09 com 07; 18 | pasta do setor, busca em documentos e grafo da memória |
 | 8. Navegação | 08 | usar tudo sem a barra lateral |
@@ -24,6 +24,7 @@ Mudou em relação ao anterior: a fase 4 virou duas (montar e pessoas) e a 6 vir
 ## Por que nesta ordem
 
 - A 02 e a 03 refazem as telas em que todas as outras mexem.
+- A 20 vem antes da 02: sem os modos, o membro passaria a ver opções que não são dele. A 20 e a 21 foram aprovadas pelo usuário em 2027-01-02.
 - A 05 E1 junta o cálculo de acesso num lugar só, sem mudar comportamento; o catálogo, a pessoa e a pasta dependem dele.
 - O e-mail (2027-01-01-02) entra antes da 14 A, que mostra aos outros só nome, papel e disponibilidade.
 - A 14 E não depende das demandas; a B, a C e a D só têm efeito onde elas estão ligadas.
