@@ -141,6 +141,17 @@ describe("pairing by a code typed on the phone", () => {
     await f.is({ is: "on" });
   }, 60_000);
 
+  // The screen says a blank phone shows the QR code: one typed for a pairing that did not finish does not answer for it.
+  it("left unfinished and connected again with the phone blank, shows the QR code", async () => {
+    const f = await fixture();
+    await f.connect("one", { phone: OURS.phone });
+    expect(await f.shown()).toMatchObject({ show: "code" });
+    await f.connect("one");
+    expect(await f.shown()).toMatchObject({ show: "qr" });
+    expect(f.vault.secretsOf("one").read("phone")).toBeNull();
+    expect(f.fake.codesAsked).toHaveLength(1);
+  }, 60_000);
+
   it("refused for asking too much, asks no more and shows the QR code", async () => {
     const f = await fixture({ refs: 3, qrMs: 1500 });
     f.fake.refuseCodes();
