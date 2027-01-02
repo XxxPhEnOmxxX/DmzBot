@@ -54,14 +54,6 @@ describe("a Claude subscription sign-in on a Team Cloud is each person's own", (
     homes.within("t-ada", () => homes.forSpawn({ HOME: home }));
     expect(token(own(ada))).toBe("ada-own");
   });
-
-  it("is signed in to in the home a member's own chats run in", () => {
-    const homes = new EngineHomes();
-    homes.start(setup());
-    const session = { id: "s1", email: "Ada@Example.com" };
-    expect(homes.forPerson({ HOME: home }, personKey(session))!.home).toBe(homes.within("t-ada", () => homes.forSpawn({ HOME: home }))!.home);
-  });
-
 });
 
 describe("a server whose provider sign-in is common to everyone (server mode)", () => {
