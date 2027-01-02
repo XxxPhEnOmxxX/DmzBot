@@ -153,7 +153,7 @@ Pergunta do usuário (2027-01-02): “Gerência de skills e MCPs e componentes q
 
 Pergunta do usuário (2027-01-02): “Como a aprendizagem do bot vai interagir com o studio […] a memoria na vizualização vai ser atualizada automáticamente, más e as skills ?”.
 
-Fatos, lidos no código: gravar memória (`server/memory-store.ts`) ou skill (`server/skills.ts`) já avisa o Studio. O bot cria e melhora skills próprias ao revisar conversas (`server/skill-review.ts`), e o que vem de automação ou de conteúdo de fora só vira proposta (`server/routine-review-gate.ts`). O curador para a skill aprendida em 14 dias de trabalho sem uso e a arquiva em 30 ([2026-12-27-92](../../../docs/changes/registro/2026-12-27-92.md)). Os dois nascem desligados.
+Fatos, lidos no código: gravar memória (`server/memory-store.ts`) ou skill (`server/skills.ts`) já avisa o Studio. O bot cria e melhora skills próprias ao revisar conversas (`server/skill-review.ts`), e o que vem de automação ou de conteúdo de fora só vira proposta (`server/routine-review-gate.ts`). O curador para a skill aprendida em 14 dias de trabalho sem uso e a arquiva em 30 ([2026-12-27-92](../../../docs/changes/registro/2026-12-27-92.md)). **Corrigido em 2027-01-02, depois da resposta do usuário:** só o curador nasce desligado. A revisão nasce ligada e aplica sozinha o que o bot aprendeu, com desfazer (`server/config.ts`, `skillReviewEnabled`; `docs/feature-flags.md`). O agente tinha dito a ele que as duas vinham desligadas, e a Q70 foi aceita com esse dado errado: volta a ele na aprovação da 04.
 
 | Q | Decisão |
 | --- | --- |
