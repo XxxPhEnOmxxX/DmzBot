@@ -112,12 +112,20 @@ describe("a bot asking to have something connected", () => {
   }, 180_000);
 
   it("takes the bot's words out with the conversation they were written in, and keeps the request", async () => {
-    const asked = await asksThrough(ana, "Read this aloud.", "voice", "PLANTED-REASON to read aloud");
+    const asked = await asksThrough(ana, "Open this page.", "browser", "PLANTED-REASON to open it");
     expect(asked.status).toBe(200);
     expect(kept()).toContain("PLANTED-REASON");
     await ok(ana, "DELETE", `/api/bots/${desk}/tasks/${asked.threadId}`);
     expect(kept()).not.toContain("PLANTED-REASON");
     expect(kept()).not.toContain(asked.threadId);
-    expect(await view(owner, "voice")).toMatchObject({ state: "open" });
+    expect(await view(owner, "browser")).toMatchObject({ state: "open" });
+  }, 120_000);
+
+  it("with no voice service, says so instead of asking for voice to be connected", async () => {
+    const asked = await asksThrough(ana, "Answer me in a voice note.", "voice", "to answer aloud");
+    expect([asked.status, asked.said]).toEqual([200, expect.stringMatching(/no voice service.*can't set it up/u)]);
+    const messages = (await ok(ana, "GET", `/api/threads/${asked.threadId}/messages`)).messages as Message[];
+    expect(messages.filter((message) => message.connectionAsk)).toEqual([]);
+    expect(await view(owner, "voice")).toMatchObject({ state: "closed" });
   }, 120_000);
 });

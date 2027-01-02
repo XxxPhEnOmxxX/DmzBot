@@ -91,6 +91,8 @@ export interface ConnectionAsksDeps {
     /** What a reader who may release it is told of it: how far it goes, and by which accounts. */
     details(resource: ResourceKey, bot: BotRecord, say: Say): Promise<string[]>;
   };
+  /** Something here can speak for the bot: without it, connecting voice gives it nothing. */
+  voiceSetUp(bot: BotRecord): boolean;
   /** Whose line it is, in a room. */
   from(botId: string, threadId: string): Message["from"] | undefined;
   /** Somebody outside is in this conversation, or began it. */
@@ -210,6 +212,16 @@ export function createConnectionAsks(deps: ConnectionAsksDeps) {
   const GO_ON = "Go on with what you can do without it, and do not wait for it.";
   const NOT_HERE = "You can't do that here. Say so in one line, without naming a setting or that something is missing, and go on with what you can do.";
 
+  /** Nothing is kept and no card is shown: a yes to it would give the bot no voice. */
+  function noVoice({ actor, unattended, threadId }: AskingTurn): string {
+    const none = "Nothing was asked: this server has no voice service set up, so connecting voice would not let you speak.";
+    const who = "whoever manages AI providers and keys on this server";
+    if (unattended || !actor) return `${none} Setting it up is for ${who}. Nobody is here to answer: do what you can without it, and end by saying both.`;
+    const viewer = deps.viewer(actor), link = deps.messenger(threadId) ? deps.link() : null;
+    const how = viewer && may(viewer.auth, "providers.manage") ? `The person here can set it up, in Settings on the web${link ? `, at ${link}` : ""}.` : `The person here can't set it up: that is for ${who}.`;
+    return `${none} ${how} Tell them both in one line. ${GO_ON}`;
+  }
+
   return {
     /** `opens`: it was asked to be switched on in the bot too. */
     async ask(turn: AskingTurn, input: unknown, opens?: true): Promise<{ status: number; body: Record<string, unknown> }> {
@@ -219,6 +231,7 @@ export function createConnectionAsks(deps: ConnectionAsksDeps) {
       const own = (CAPABILITY_IDS as readonly string[]).includes(named) || isConnectionId(named), item = own ? named : await resources.find(named);
       if (item === null) return outside ? reply(NOT_HERE) : { status: 400, body: { error: `Nothing here is called ${JSON.stringify(named)}. item is one of ${CONNECTION_IDS.join(", ")}, or the exact name of one of the company's servers or apps.` } };
       const lacks = own ? deps.lacks(bot, item) : resources.lacks(bot, item as ResourceKey);
+      if (item === "voice" && (lacks !== "limit" || opens) && !deps.voiceSetUp(bot)) return reply(outside ? NOT_HERE : noVoice(turn));
       if (lacks === null) return reply("You already have it. If a tool of it is not in your list, it comes with your next message.");
       if ((lacks === "limit" && !opens) || !isItem(item)) return reply(outside ? NOT_HERE : "Somebody switched this off for you, so it is not for you to ask. Say so in one line if it matters, and go on.");
       const reason = parsed.data.reason === undefined ? undefined : oneLine(redactSecretsInText(parsed.data.reason), REASON_MAX);
